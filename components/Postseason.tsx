@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { api } from '../api';
-import { motion, AnimatePresence } from 'framer-motion';
+import { getData } from '../lib/api';
+import { motion, AnimatePresence } from 'motion/react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import { PostseasonBackground } from './PostseasonBackground';
 import { POSTSEASON_RULES, PostseasonRoundRule } from './postseasonRules';
@@ -25,12 +25,32 @@ interface TeamStat {
   streak?: string;
 }
 
+interface SeriesGame {
+  gameNo: number;
+  date: string;
+  stadium: string;
+  higherScore: number;
+  lowerScore: number;
+  note: string | null;
+}
+
 interface Matchup {
   round: 'WILD_CARD' | 'SEMI_PLAYOFF' | 'PLAYOFF' | 'KOREAN_SERIES';
-  higherSeedTeamId: number | null;
-  higherSeedTeamName: string | null;
-  lowerSeedTeamId: number | null;
-  lowerSeedTeamName: string | null;
+  higherSeedTeamId: number;
+  higherSeedTeamName: string;
+  lowerSeedTeamId: number;
+  lowerSeedTeamName: string;
+  result: {
+    higherWins: number;
+    lowerWins: number;
+    winnerTeamName: string;
+    mvp: string | null;
+    games: SeriesGame[];
+    points: string[];
+  };
+  h2h: { higherWins: number; lowerWins: number; draws: number };
+  higherStats: DetailedTeamStats;
+  lowerStats: DetailedTeamStats;
 }
 
 interface BracketData {
@@ -61,8 +81,8 @@ interface DetailedTeamStats {
   era: number;
   hr: number;
   ops: number;
-  starterEra: number;
-  bullpenEra: number;
+  whip: number;
+  qs: number;
 }
 
 interface TeamOverview {
@@ -109,7 +129,6 @@ interface TeamRankTrendItem {
 
 interface PostseasonProps {
   onCancel: () => void;
-  user: { nickname: string; favoriteTeam?: string } | null;
 }
 
 const ROUND_KEYS: ('WILD_CARD' | 'SEMI_PLAYOFF' | 'PLAYOFF' | 'KOREAN_SERIES')[] = [
@@ -118,22 +137,6 @@ const ROUND_KEYS: ('WILD_CARD' | 'SEMI_PLAYOFF' | 'PLAYOFF' | 'KOREAN_SERIES')[]
   'PLAYOFF',
   'KOREAN_SERIES'
 ];
-
-const FALLBACK_BRACKET: BracketData = {
-  top5Teams: [
-    { teamId: 5, teamName: "KIA 타이거즈", teamRank: 1, winRate: 0.612, wins: 88, losses: 56, recent10games: "7-0-3", streak: "3연승" },
-    { teamId: 1, teamName: "삼성 라이온즈", teamRank: 2, winRate: 0.543, wins: 78, losses: 65, recent10games: "6-1-3", streak: "1패" },
-    { teamId: 3, teamName: "LG 트윈스", teamRank: 3, winRate: 0.528, wins: 76, losses: 68, recent10games: "5-2-3", streak: "2연승" },
-    { teamId: 2, teamName: "두산 베어스", teamRank: 4, winRate: 0.515, wins: 74, losses: 70, recent10games: "6-4-0", streak: "1승" },
-    { teamId: 10, teamName: "KT 위즈", teamRank: 5, winRate: 0.493, wins: 71, losses: 73, recent10games: "8-2-0", streak: "4연승" },
-  ],
-  matchups: [
-    { round: "WILD_CARD", higherSeedTeamId: 2, higherSeedTeamName: "두산 베어스", lowerSeedTeamId: 10, lowerSeedTeamName: "KT 위즈" },
-    { round: "SEMI_PLAYOFF", higherSeedTeamId: 3, higherSeedTeamName: "LG 트윈스", lowerSeedTeamId: null, lowerSeedTeamName: "TBD" },
-    { round: "PLAYOFF", higherSeedTeamId: 1, higherSeedTeamName: "삼성 라이온즈", lowerSeedTeamId: null, lowerSeedTeamName: "TBD" },
-    { round: "KOREAN_SERIES", higherSeedTeamId: 5, higherSeedTeamName: "KIA 타이거즈", lowerSeedTeamId: null, lowerSeedTeamName: "TBD" }
-  ]
-};
 
 const FOUNDING_YEARS: Record<number, string> = {
   1: "1982년 창단",
@@ -146,163 +149,6 @@ const FOUNDING_YEARS: Record<number, string> = {
   8: "2008년 창단",
   9: "2011년 창단",
   10: "2013년 창단"
-};
-
-// 2026시즌 구단별 종합 스탯 데이터베이스
-const TEAM_DETAILED_STATS: Record<string, DetailedTeamStats> = {
-  "KIA 타이거즈": { winRate: 0.612, avg: 0.288, era: 3.82, hr: 168, ops: 0.812, starterEra: 3.65, bullpenEra: 4.02 },
-  "삼성 라이온즈": { winRate: 0.543, avg: 0.269, era: 4.15, hr: 185, ops: 0.785, starterEra: 4.05, bullpenEra: 4.28 },
-  "LG 트윈스": { winRate: 0.528, avg: 0.283, era: 3.92, hr: 115, ops: 0.778, starterEra: 3.88, bullpenEra: 3.96 },
-  "두산 베어스": { winRate: 0.515, avg: 0.276, era: 4.28, hr: 142, ops: 0.762, starterEra: 4.20, bullpenEra: 4.38 },
-  "KT 위즈": { winRate: 0.493, avg: 0.271, era: 4.35, hr: 138, ops: 0.755, starterEra: 4.30, bullpenEra: 4.41 },
-  "SSG 랜더스": { winRate: 0.489, avg: 0.268, era: 4.42, hr: 152, ops: 0.750, starterEra: 4.35, bullpenEra: 4.52 },
-  "한화 이글스": { winRate: 0.470, avg: 0.262, era: 4.48, hr: 130, ops: 0.738, starterEra: 4.40, bullpenEra: 4.60 },
-  "롯데 자이언츠": { winRate: 0.465, avg: 0.274, era: 4.62, hr: 122, ops: 0.745, starterEra: 4.55, bullpenEra: 4.72 },
-  "NC 다이노스": { winRate: 0.450, avg: 0.265, era: 4.58, hr: 140, ops: 0.740, starterEra: 4.50, bullpenEra: 4.68 },
-  "키움 히어로즈": { winRate: 0.415, avg: 0.258, era: 4.85, hr: 104, ops: 0.710, starterEra: 4.80, bullpenEra: 4.92 },
-};
-
-// 2026시즌 상대 전적 및 관전 포인트 데이터베이스
-const MATCHUP_H2H_DATABASE: Record<string, { higherWins: number; lowerWins: number; draws: number; summary: string; points: string[] }> = {
-  "두산 베어스vsKT 위즈": {
-    higherWins: 9,
-    lowerWins: 7,
-    draws: 0,
-    summary: "정규시즌 16차전에서 두산이 9승 7패로 근소한 우위를 점했습니다. 두산의 선발 마운드와 KT의 불펜진 및 후반기 무서운 상승세가 정면 충돌합니다.",
-    points: [
-      "두산: 에이스 곽빈의 활약과 양의지-김재환 중심 타선의 장타력 방출 여부",
-      "KT: 로하스-강백호 테이블 세터진의 출루율 및 고영표-엄상백 선발 투수진의 안정감",
-      "와일드카드 특성: 4위 두산은 1승 또는 1무승부만 거둬도 준플레이오프 진출 확정"
-    ]
-  },
-  "LG 트윈스vsKT 위즈": {
-    higherWins: 10,
-    lowerWins: 6,
-    draws: 0,
-    summary: "LG가 2026 정규시즌 KT를 상대로 10승 6패 우세를 기록했습니다. 출루율 1위 LG 타선과 KT의 끈질긴 경기 운영 능력이 관전 포인트입니다.",
-    points: [
-      "LG: 홍창기-오스틴으로 이어지는 출루 및 타점 생산력과 필승조 유영찬의 마무리 능력",
-      "KT: 체력적 열세를 극복할 베테랑 선수들의 경험과 주자 견제 능력",
-      "준플레이오프 5전 3선승제: 1·2차전 기선 제압이 시리즈 전체의 향방 결정"
-    ]
-  },
-  "LG 트윈스vs두산 베어스": {
-    higherWins: 9,
-    lowerWins: 7,
-    draws: 0,
-    summary: "서울 라이벌전! 정규시즌 LG가 9승 7패로 한 발 앞섰으나, 잠실구장을 공유하는 두 팀의 상대 전적은 언제나 박빙이었습니다.",
-    points: [
-      "LG: 잠실 라이벌전 특유의 긴장감 속 투수진의 사사구 최소화",
-      "두산: 강승호-김재환의 잠실 담장을 넘기는 한 방과 불펜 운용",
-      "잠실구장 홈/원정 이점이 사실상 없는 최고 몰입도의 라이벌 매치업"
-    ]
-  },
-  "삼성 라이온즈vsLG 트윈스": {
-    higherWins: 8,
-    lowerWins: 8,
-    draws: 0,
-    summary: "2026 정규시즌 16차전 8승 8패 팽팽한 백중세! 대구 삼성라이온즈파크의 홈런 타선과 LG의 기동력·불펜진이 격돌합니다.",
-    points: [
-      "삼성: 구자욱-디아즈-김영웅 중심 타선의 홈런포 가동 여부 및 원태인 선발 피칭",
-      "LG: 임찬규-엔스 1·2선발의 피안타율 관리 및 촘촘한 야수 수비진",
-      "플레이오프 5전 3선승제: 홈런 타자들의 장타 한 방이 승부의 흐름을 좌우"
-    ]
-  },
-  "KIA 타이거즈vs삼성 라이온즈": {
-    higherWins: 12,
-    lowerWins: 4,
-    draws: 0,
-    summary: "KIA가 정규시즌 삼성전 12승 4패로 강력한 상대 우위를 보였습니다. 88승으로 정규시즌을 제패한 KIA의 막강한 화력이 돋보입니다.",
-    points: [
-      "KIA: MVP급 활약 김도영의 발과 방망이, 제임스 네일-양현종 원투펀치의 압도적 피칭",
-      "삼성: 라팍에서 발휘되는 가을야구 DNA와 불펜진의 완막 집중력",
-      "한국시리즈 7전 4선승제: 1·2차전 KIA 광주 홈구장 주도권 싸움이 핵심"
-    ]
-  },
-  "KIA 타이거즈vsLG 트윈스": {
-    higherWins: 11,
-    lowerWins: 5,
-    draws: 0,
-    summary: "KIA가 2026 정규시즌 LG 상대 11승 5패로 우세를 나타냈습니다. 전통의 라이벌 매치로서 광주와 잠실의 뜨거운 가을 열기가 기대됩니다.",
-    points: [
-      "KIA: 팀 OPS 1위 화력과 마무리 정해영의 안정감",
-      "LG: 디펜딩 챔피언급 가을 경험과 조직적인 야구 운영",
-      "한국시리즈 2-3-2 방식: 광주 1·2차전 결과가 우승 트로피의 임계점"
-    ]
-  }
-};
-
-const FALLBACK_TOP_PLAYERS: Record<number, TeamTopPlayers> = {
-  1: {
-    teamId: 1,
-    teamName: "삼성 라이온즈",
-    topBatters: [
-      { playerName: "구자욱", avg: 0.343, hr: 33, ops: 1.044 },
-      { playerName: "디아즈", avg: 0.282, hr: 21, ops: 0.935 },
-      { playerName: "김영웅", avg: 0.252, hr: 28, ops: 0.812 }
-    ],
-    topPitchers: [
-      { playerName: "원태인", era: 3.66, w: 15, so: 119 },
-      { playerName: "레예스", era: 3.81, w: 11, so: 112 },
-      { playerName: "오승환", era: 4.91, w: 3, so: 60 }
-    ]
-  },
-  2: {
-    teamId: 2,
-    teamName: "두산 베어스",
-    topBatters: [
-      { playerName: "양의지", avg: 0.310, hr: 17, ops: 0.938 },
-      { playerName: "김재환", avg: 0.273, hr: 29, ops: 0.865 },
-      { playerName: "강승호", avg: 0.276, hr: 13, ops: 0.770 }
-    ],
-    topPitchers: [
-      { playerName: "곽빈", era: 4.24, w: 15, so: 154 },
-      { playerName: "시라카와", era: 4.70, w: 5, so: 56 },
-      { playerName: "홍건희", era: 3.12, w: 4, so: 45 }
-    ]
-  },
-  3: {
-    teamId: 3,
-    teamName: "LG 트윈스",
-    topBatters: [
-      { playerName: "오스틴", avg: 0.319, hr: 32, ops: 0.998 },
-      { playerName: "홍창기", avg: 0.335, hr: 3, ops: 0.895 },
-      { playerName: "문보경", avg: 0.301, hr: 22, ops: 0.880 }
-    ],
-    topPitchers: [
-      { playerName: "임찬규", era: 3.83, w: 10, so: 103 },
-      { playerName: "엔스", era: 4.19, w: 13, so: 157 },
-      { playerName: "유영찬", era: 2.97, w: 7, so: 75 }
-    ]
-  },
-  5: {
-    teamId: 5,
-    teamName: "KIA 타이거즈",
-    topBatters: [
-      { playerName: "김도영", avg: 0.347, hr: 38, ops: 1.067 },
-      { playerName: "최형우", avg: 0.285, hr: 22, ops: 0.890 },
-      { playerName: "소크라테스", avg: 0.310, hr: 26, ops: 0.920 }
-    ],
-    topPitchers: [
-      { playerName: "제임스 네일", era: 2.53, w: 12, so: 138 },
-      { playerName: "양현종", era: 3.10, w: 11, so: 115 },
-      { playerName: "정해영", era: 2.45, w: 2, so: 58 }
-    ]
-  },
-  10: {
-    teamId: 10,
-    teamName: "KT 위즈",
-    topBatters: [
-      { playerName: "로하스", avg: 0.329, hr: 32, ops: 0.990 },
-      { playerName: "강백호", avg: 0.289, hr: 26, ops: 0.875 },
-      { playerName: "황재균", avg: 0.268, hr: 11, ops: 0.750 }
-    ],
-    topPitchers: [
-      { playerName: "고영표", era: 4.95, w: 6, so: 82 },
-      { playerName: "엄상백", era: 4.88, w: 13, so: 120 },
-      { playerName: "박영현", era: 3.52, w: 10, so: 87 }
-    ]
-  }
 };
 
 // KT 고유 팀 컬러 색상(Pure White #FFFFFF) 적용
@@ -327,6 +173,14 @@ const getTeamColor = (teamName: string | null): string => {
   if (found.color === '#570514') return '#e11d48';
   return found.color;
 };
+
+// 구단 색 배경 위에서 읽히는 글자색
+const getTextOn = (hex: string): string => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#090d16' : '#ffffff';
+};
+
+const shortName = (teamName: string) => teamName.split(' ')[0];
 
 // KBO 구단 공식 영문명 매핑 헬퍼 함수
 const getEnglishTeamName = (teamName: string | null): string => {
@@ -355,7 +209,7 @@ const CustomRankTooltip = ({ active, payload }: any) => {
   if (active && payload && payload.length) {
     const data: TeamRankTrendItem = payload[0].payload;
     return (
-      <div className="p-3 rounded-xl bg-slate-950/95 border border-amber-500/40 shadow-2xl backdrop-blur-md text-xs space-y-1.5 font-sans min-w-[170px]">
+      <div className="p-3 rounded-xl bg-slate-950/95 border border-amber-500/40 shadow-2xl backdrop-blur-md text-xs space-y-1.5 min-w-[170px]">
         <div className="font-mono text-slate-300 font-bold border-b border-white/15 pb-1.5 flex justify-between gap-3">
           <span>📅 {data.rankingDate}</span>
           <span className="text-amber-400 font-black">정규 {data.teamRank}위</span>
@@ -379,7 +233,7 @@ const CustomRankTooltip = ({ active, payload }: any) => {
 };
 
 const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
-  const [bracketData, setBracketData] = useState<BracketData>(FALLBACK_BRACKET);
+  const [bracketData, setBracketData] = useState<BracketData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedRound, setSelectedRound] = useState<'WILD_CARD' | 'SEMI_PLAYOFF' | 'PLAYOFF' | 'KOREAN_SERIES'>('WILD_CARD');
   const [slideDirection, setSlideDirection] = useState<'left' | 'right'>('right');
@@ -413,12 +267,9 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
 
     const fetchBracket = async () => {
       try {
-        const res = await api.get('/api/v1/postseason/bracket');
-        if (res.data && res.data.top5Teams) {
-          setBracketData(res.data);
-        }
+        setBracketData(await getData<any>('postseason/bracket'));
       } catch (err) {
-        console.warn("Using fallback postseason bracket data:", err);
+        console.error("Failed to fetch postseason bracket:", err);
       } finally {
         setLoading(false);
       }
@@ -484,27 +335,27 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
     setModalLoading(true);
 
     const [playersRes, overviewRes, rankTrendRes] = await Promise.allSettled([
-      api.get(`/api/v1/postseason/teams/${teamId}/top-players`),
-      api.get(`/api/v1/postseason/teams/${teamId}/overview`),
-      api.get(`/api/v1/postseason/teams/${teamId}/rank-trend`)
+      getData<any>(`postseason/${teamId}-top-players`),
+      getData<any>(`postseason/${teamId}-overview`),
+      getData<any>(`postseason/${teamId}-rank-trend`)
     ]);
 
-    if (playersRes.status === 'fulfilled' && playersRes.value?.data) {
-      setTeamTopPlayers(playersRes.value.data);
+    if (playersRes.status === 'fulfilled' && playersRes.value) {
+      setTeamTopPlayers(playersRes.value);
     } else {
-      setTeamTopPlayers(FALLBACK_TOP_PLAYERS[teamId] || null);
+      setTeamTopPlayers(null);
     }
 
-    if (overviewRes.status === 'fulfilled' && overviewRes.value?.data) {
-      setTeamOverview(overviewRes.value.data);
+    if (overviewRes.status === 'fulfilled' && overviewRes.value) {
+      setTeamOverview(overviewRes.value);
       setOverviewError(false);
     } else {
       setTeamOverview(null);
       setOverviewError(true);
     }
 
-    if (rankTrendRes.status === 'fulfilled' && Array.isArray(rankTrendRes.value?.data)) {
-      setRankTrend(rankTrendRes.value.data);
+    if (rankTrendRes.status === 'fulfilled' && Array.isArray(rankTrendRes.value)) {
+      setRankTrend(rankTrendRes.value);
       setRankTrendError(false);
     } else {
       setRankTrend(null);
@@ -528,13 +379,18 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
     return { best, worst, current };
   }, [validTrendData]);
 
-  const currentMatchup = bracketData.matchups.find(m => m.round === selectedRound) || {
-    round: selectedRound,
-    higherSeedTeamId: null,
-    higherSeedTeamName: 'TBD',
-    lowerSeedTeamId: null,
-    lowerSeedTeamName: 'TBD'
-  };
+  if (!bracketData) {
+    return (
+      <PostseasonBackground>
+        <p className="relative z-10 text-center text-slate-300 py-40">
+          {loading ? '가을야구 기록을 불러오는 중입니다.' : '가을야구 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'}
+        </p>
+      </PostseasonBackground>
+    );
+  }
+
+  const currentMatchup = bracketData.matchups.find(m => m.round === selectedRound)!;
+  const finalSeries = bracketData.matchups.find(m => m.round === 'KOREAN_SERIES')!;
   const currentRule: PostseasonRoundRule = POSTSEASON_RULES[selectedRound];
 
   const higherColor = getTeamColor(currentMatchup.higherSeedTeamName);
@@ -543,48 +399,21 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
   // 5등 구단이 왼쪽에 오도록 5위 -> 4위 -> 3위 -> 2위 -> 1위 순 정렬
   const sortedTop5Teams = [...bracketData.top5Teams].sort((a, b) => b.teamRank - a.teamRank);
 
-  // 매치업 두 구단 상대 전적 & 스탯 데이터 계산
-  const getMatchupH2H = () => {
-    const high = currentMatchup.higherSeedTeamName || '상위 구단';
-    const low = currentMatchup.lowerSeedTeamName || '하위 구단';
-    const key = `${high}vs${low}`;
-    const reverseKey = `${low}vs${high}`;
-
-    if (MATCHUP_H2H_DATABASE[key]) {
-      return { ...MATCHUP_H2H_DATABASE[key], higherName: high, lowerName: low };
-    } else if (MATCHUP_H2H_DATABASE[reverseKey]) {
-      const rev = MATCHUP_H2H_DATABASE[reverseKey];
-      return {
-        higherWins: rev.lowerWins,
-        lowerWins: rev.higherWins,
-        draws: rev.draws,
-        summary: rev.summary,
-        points: rev.points,
-        higherName: high,
-        lowerName: low
-      };
-    }
-
-    const highWins = currentRule.id === 'KOREAN_SERIES' ? 12 : 10;
-    const lowWins = currentRule.id === 'KOREAN_SERIES' ? 4 : 6;
-    return {
-      higherWins: highWins,
-      lowerWins: lowWins,
-      draws: 0,
-      summary: `${high}와(과) ${low}의 2026시즌 상대 전적 데이터입니다. 단기전 포스트시즌 선발 마운드와 핵심 타선의 파괴력이 승부처가 될 전망입니다.`,
-      points: [
-        `${high}: 상위 시드 홈경기 우위와 정규시즌 안정적인 팀 밸런스`,
-        `${low}: 단기전 기선 제압을 위한 에이스 투수 투입 및 타선의 집중력`,
-        `2026 포스트시즌 승리와 시리즈 진출을 위한 맞대결 전력 분석`
-      ],
-      higherName: high,
-      lowerName: low
-    };
+  const { result, h2h, higherStats, lowerStats } = currentMatchup;
+  const winsOf = (higher: boolean) => result.games
+    .filter(g => higher ? g.higherScore > g.lowerScore : g.lowerScore > g.higherScore)
+    .map(g => g.gameNo);
+  const seriesTally = [
+    { name: currentMatchup.higherSeedTeamName, wins: winsOf(true), color: higherColor },
+    { name: currentMatchup.lowerSeedTeamName, wins: winsOf(false), color: lowerColor },
+  ].map(t => ({ ...t, won: t.name === result.winnerTeamName }));
+  const h2hData = {
+    ...h2h,
+    higherName: currentMatchup.higherSeedTeamName,
+    lowerName: currentMatchup.lowerSeedTeamName,
+    summary: `2026 정규시즌 맞대결에서 ${currentMatchup.higherSeedTeamName}가 ${h2h.higherWins}승 ${h2h.draws}무 ${h2h.lowerWins}패를 기록했습니다.`,
+    points: result.points,
   };
-
-  const h2hData = getMatchupH2H();
-  const higherStats = TEAM_DETAILED_STATS[currentMatchup.higherSeedTeamName || ''] || { winRate: 0.580, avg: 0.280, era: 3.90, hr: 150, ops: 0.790, starterEra: 3.80, bullpenEra: 4.10 };
-  const lowerStats = TEAM_DETAILED_STATS[currentMatchup.lowerSeedTeamName || ''] || { winRate: 0.510, avg: 0.272, era: 4.20, hr: 135, ops: 0.758, starterEra: 4.15, bullpenEra: 4.25 };
 
   const renderLeagueRankBadge = (rank: number | null | undefined) => {
     if (rank == null) return null;
@@ -599,7 +428,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
     }
 
     return (
-      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] md:text-xs border shrink-0 ${colorClasses}`}>
+      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs border shrink-0 ${colorClasses}`}>
         리그 {rank}위
       </span>
     );
@@ -630,7 +459,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
               <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-amber-500/10 border border-amber-500/40 text-amber-400 font-bold text-base mb-6 animate-pulse">
                 <span>🍁</span> 2026 KBO POSTSEASON STADIUM
               </div>
-              <h1 className="text-5xl md:text-7xl font-black text-white mb-6 tracking-tight leading-tight">
+              <h1 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white mb-6 tracking-tight">
                 가을야구의 전율 속으로 <br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-orange-400 to-red-500">
                   입장하고 있습니다
@@ -657,14 +486,14 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-400 text-sm font-extrabold mb-3 shadow-md">
               <span>🍁</span> 2026 KBO POSTSEASON BRACKET
             </div>
-            <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight flex items-center gap-4">
+            <h1 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight flex flex-wrap items-center gap-x-4 break-keep">
               가을야구 토너먼트 
-              <span className="text-amber-400 font-black text-3xl md:text-5xl tracking-normal">
+              <span className="text-amber-400">
                 POSTSEASON
               </span>
             </h1>
             <p className="text-slate-200 text-base md:text-lg font-medium mt-2">
-              정규시즌 상위 5개 구단이 펼치는 가을야구 단계별 대진표 및 2026시즌 상대 전적 분석입니다.
+              정규시즌 상위 5개 구단이 치른 가을야구의 단계별 대진과 경기 결과입니다.
             </p>
           </div>
 
@@ -675,6 +504,15 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
             <svg className="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
             메인 홈으로 돌아가기
           </button>
+        </div>
+
+        {/* 최종 결과 */}
+        <div className="mb-10 p-6 md:p-8 rounded-3xl bg-gradient-to-r from-amber-500/25 via-slate-900/90 to-slate-950/90 border-2 border-amber-400/60 text-center">
+          <p className="text-sm md:text-base font-extrabold text-amber-300 mb-2">2026 한국시리즈 우승</p>
+          <p className="text-3xl md:text-5xl font-black text-white">🏆 {finalSeries.result.winnerTeamName}</p>
+          <p className="text-sm md:text-lg text-slate-200 font-medium mt-3">
+            {finalSeries.higherSeedTeamName}를 상대로 {finalSeries.result.lowerWins}승 {finalSeries.result.higherWins}패, 시리즈 MVP {finalSeries.result.mvp}
+          </p>
         </div>
 
         {/* Primary View Selector Tabs (페이지 분리 / 탭 스위처) */}
@@ -689,7 +527,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
           >
             <span className="text-2xl">🏆</span>
             <span>2026 정규시즌 TOP 5 영광의 5강</span>
-            <span className="px-3 py-1 rounded-full bg-slate-950/50 text-xs md:text-sm font-mono font-bold text-amber-300 border border-amber-500/30">
+            <span className="whitespace-nowrap px-3 py-1 rounded-full bg-slate-950/50 text-xs md:text-sm font-mono font-bold text-amber-300 border border-amber-500/30">
               5개 구단
             </span>
           </button>
@@ -704,7 +542,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
           >
             <span className="text-2xl">🍁</span>
             <span>포스트시즌 토너먼트 대진표</span>
-            <span className="px-3 py-1 rounded-full bg-slate-950/50 text-xs md:text-sm font-mono font-bold text-cyan-300 border border-cyan-500/30">
+            <span className="whitespace-nowrap px-3 py-1 rounded-full bg-slate-950/50 text-xs md:text-sm font-mono font-bold text-cyan-300 border border-cyan-500/30">
               단계별 대진
             </span>
           </button>
@@ -894,9 +732,9 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                 >
                   <span className="text-lg">{rule.badge.split(' ')[0]}</span>
                   <span>{rule.shortName}</span>
-                  {matchup?.higherSeedTeamName && (
+                  {matchup && (
                     <span className="opacity-90 font-mono text-xs font-bold bg-black/30 px-2 py-0.5 rounded">
-                      {matchup.higherSeedTeamName.split(' ')[0]}
+                      {shortName(matchup.result.winnerTeamName)} 승
                     </span>
                   )}
                 </button>
@@ -965,7 +803,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
 
                     <div className="pt-3 border-t border-white/15 flex justify-between items-center text-xs md:text-sm font-bold">
                       <span className="text-white">
-                        {matchup?.higherSeedTeamName || 'TBD'} vs {matchup?.lowerSeedTeamName || 'TBD'}
+                        {matchup?.higherSeedTeamName} {matchup?.result.higherWins} : {matchup?.result.lowerWins} {matchup?.lowerSeedTeamName}
                       </span>
                       <span className="text-amber-400 flex items-center gap-1 font-extrabold">
                         상세보기 ➔
@@ -1031,6 +869,17 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                   </div>
                 </div>
 
+                {/* 시리즈 결과 */}
+                <div className="mb-8 p-6 rounded-2xl bg-amber-500/15 border-2 border-amber-500/40 text-center">
+                  <p className="text-sm md:text-base text-amber-300 font-extrabold mb-2">시리즈 결과</p>
+                  <p className="text-xl md:text-3xl font-black text-white break-keep">
+                    {currentMatchup.higherSeedTeamName} <span className="text-amber-400 font-mono">{result.higherWins} : {result.lowerWins}</span> {currentMatchup.lowerSeedTeamName}
+                  </p>
+                  <p className="text-sm md:text-base text-slate-200 font-bold mt-3">
+                    {result.winnerTeamName} {selectedRound === 'KOREAN_SERIES' ? '우승' : '다음 라운드 진출'}{result.mvp && `, 시리즈 MVP ${result.mvp}`}
+                  </p>
+                </div>
+
                 {/* Matchup Versus Cards Section */}
                 <div className="mb-8">
                   <div className="flex justify-between items-center mb-4">
@@ -1053,12 +902,12 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                       <div className="flex justify-between items-center mb-3">
                         <span 
                           className="text-xs md:text-sm font-black px-3 py-1 rounded shadow"
-                          style={{ backgroundColor: higherColor, color: '#090d16' }}
+                          style={{ backgroundColor: higherColor, color: getTextOn(higherColor) }}
                         >
                           상위 시드 (홈 우위)
                         </span>
                         <span className="text-xs md:text-sm text-slate-300 font-mono font-bold">
-                          {currentRule.id === 'WILD_CARD' ? '4위 팀' : '상위 라운드 대기'}
+                          {{ WILD_CARD: '4위 팀', SEMI_PLAYOFF: '3위 팀', PLAYOFF: '2위 팀', KOREAN_SERIES: '1위 팀' }[selectedRound]}
                         </span>
                       </div>
 
@@ -1092,12 +941,12 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                       <div className="flex justify-between items-center mb-3">
                         <span 
                           className="text-xs md:text-sm font-black px-3 py-1 rounded shadow"
-                          style={{ backgroundColor: lowerColor, color: '#090d16' }}
+                          style={{ backgroundColor: lowerColor, color: getTextOn(lowerColor) }}
                         >
                           하위 시드 / 이전 승자
                         </span>
                         <span className="text-xs md:text-sm text-slate-300 font-mono font-bold">
-                          {currentMatchup.lowerSeedTeamId ? '진출 확정' : '상대팀 결정 전'}
+                          {selectedRound === 'WILD_CARD' ? '5위 팀' : '이전 라운드 승자'}
                         </span>
                       </div>
 
@@ -1112,18 +961,14 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                   </div>
                 </div>
 
-                {/* Prominent Button for 2026 Season H2H & Team Stats Comparison Analysis (비활성화 / 준비 중) */}
+                {/* Prominent Button for 2026 Season H2H & Team Stats Comparison Analysis */}
                 <div className="mb-8">
                   <button
-                    disabled
-                    onClick={() => alert('상대 전적 & 팀 전력 비교 분석 서비스 준비 중입니다.')}
-                    className="w-full py-4 px-6 rounded-2xl bg-slate-800/80 border border-slate-700/80 text-slate-400 font-bold text-base md:text-lg flex items-center justify-center gap-3 cursor-not-allowed opacity-85 shadow-md"
+                    onClick={() => setShowComparisonModal(true)}
+                    className="w-full py-4 px-6 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-amber-500/40 text-slate-100 font-bold text-base md:text-lg flex items-center justify-center gap-3 transition-colors shadow-md"
                   >
                     <span className="text-xl">⚡</span>
                     <span>2026시즌 상대 전적 & 팀 전력 비교 분석</span>
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs md:text-sm font-mono font-black border border-amber-500/30">
-                      준비 중
-                    </span>
                   </button>
                 </div>
 
@@ -1149,58 +994,68 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                   </div>
                 )}
 
-                {/* Games Schedule Timeline */}
+                {/* 경기별 결과 */}
                 <div className="mb-8">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm md:text-base font-extrabold text-amber-400 uppercase tracking-wide flex items-center gap-2">
-                      <span className="text-lg">📅</span> 경기 일정 및 홈/원정 배정 타임라인
-                    </h3>
-                    <span className="text-xs text-slate-300 font-mono font-bold">
-                      {currentRule.homeNote}
-                    </span>
+                  <h3 className="text-sm md:text-base font-extrabold text-amber-400 tracking-wide flex items-center gap-2 mb-4">
+                    <span className="text-lg">📅</span> 경기별 결과
+                  </h3>
+
+                  {/* 팀마다 몇 차전을 이겼는지 */}
+                  <div className="mb-4 rounded-2xl bg-slate-950/80 border border-white/15 divide-y divide-white/10">
+                    {seriesTally.map(team => (
+                      <div key={team.name} className="flex items-center gap-3 md:gap-5 px-4 md:px-5 py-3">
+                        <span className={`w-10 md:w-36 shrink-0 text-sm md:text-base font-black ${team.won ? 'text-white' : 'text-slate-400'}`}>
+                          {shortName(team.name)}<span className="hidden md:inline"> {team.name.split(' ')[1]}</span>
+                        </span>
+                        <span className={`w-10 shrink-0 text-lg md:text-xl font-black ${team.won ? 'text-amber-400' : 'text-slate-400'}`}>{team.wins.length}승</span>
+                        <span className="flex flex-wrap gap-1.5">
+                          {team.wins.map(no => (
+                            <span key={no} className="px-2 py-0.5 rounded text-xs font-bold whitespace-nowrap" style={{ backgroundColor: team.color, color: getTextOn(team.color) }}>{no}차전</span>
+                          ))}
+                        </span>
+                      </div>
+                    ))}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-3">
-                    {currentRule.gamesTimeline.map((game) => {
-                      const isHigherHome = game.homeType === 'HIGHER';
-                      const homeTeamName = isHigherHome ? currentMatchup.higherSeedTeamName : currentMatchup.lowerSeedTeamName;
-                      const gameColor = getTeamColor(homeTeamName);
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                    {result.games.map(game => {
+                      const rows = [
+                        { name: currentMatchup.higherSeedTeamName, score: game.higherScore, color: higherColor, won: game.higherScore > game.lowerScore },
+                        { name: currentMatchup.lowerSeedTeamName, score: game.lowerScore, color: lowerColor, won: game.lowerScore > game.higherScore },
+                      ];
+                      const winner = rows.find(r => r.won);
+                      const winnerColor = winner?.color ?? '#64748b';
 
                       return (
-                        <div
-                          key={game.gameNo}
-                          style={{ borderColor: gameColor === '#FFFFFF' ? '#ffffff' : `${gameColor}80` }}
-                          className="p-4 rounded-2xl bg-slate-950/90 border-2 text-center transition-all hover:bg-slate-900"
-                        >
-                          <span className="text-xs md:text-sm font-black text-amber-400 block mb-1">
-                            {game.gameNo}차전
-                          </span>
-                          <span 
-                            className="text-xs md:text-sm font-black px-2 py-1 rounded block truncate shadow my-1"
-                            style={{ backgroundColor: gameColor, color: '#090d16' }}
-                          >
-                            {homeTeamName || '홈구장'}
-                          </span>
-                          {game.note && (
-                            <span className="text-[11px] text-slate-300 block font-mono font-medium">
-                              ({game.note})
-                            </span>
-                          )}
+                        <div key={game.gameNo} className="rounded-2xl bg-slate-950/90 border-2 overflow-hidden flex flex-col" style={{ borderColor: winnerColor }}>
+                          <p className="py-2 text-center text-base md:text-lg font-black" style={{ backgroundColor: winnerColor, color: getTextOn(winnerColor) }}>
+                            {winner ? `${shortName(winner.name)} 승리` : '무승부'}
+                          </p>
+                          <div className="p-3 md:p-4 flex-1">
+                            <p className="flex justify-between text-xs mb-2">
+                              <span className="font-black text-amber-400">{game.gameNo}차전</span>
+                              <span className="text-slate-300 font-medium">{Number(game.date.slice(5, 7))}월 {Number(game.date.slice(8))}일</span>
+                            </p>
+                            {rows.map(row => (
+                              <p key={row.name} className={`flex justify-between items-baseline ${row.won ? 'text-white font-black' : 'text-slate-400 font-medium'}`}>
+                                <span className="text-sm md:text-base">{shortName(row.name)}</span>
+                                <span className="text-xl md:text-2xl font-mono">{row.score}</span>
+                              </p>
+                            ))}
+                            <p className="text-xs text-slate-400 font-medium mt-2 break-keep">{game.stadium}</p>
+                            {game.note && <p className="text-xs text-amber-300 font-medium mt-1 break-keep">{game.note}</p>}
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                </div>
 
-                {/* Korean Series Home Allocation Notice */}
-                {selectedRound === 'KOREAN_SERIES' && (
-                  <div className="p-4 rounded-2xl bg-slate-950/80 border border-white/20 text-xs md:text-sm text-slate-300 font-medium flex items-start gap-3">
-                    <span className="text-amber-400 font-extrabold text-base">※</span>
-                    <span>
-                      한국시리즈 홈 배정은 KBO 공식 규정(2-3-2 방식)에 따라 1위 팀이 1·2·6·7차전 홈경기를 치릅니다.
-                    </span>
-                  </div>
-                )}
+                  <p className="text-xs md:text-sm text-slate-400 font-medium mt-4 break-keep">
+                    {result.games.length < currentRule.gamesTimeline.length &&
+                      `${currentRule.gamesTimeline.slice(result.games.length).map(g => `${g.gameNo}차전`).join(', ')}은 승부가 먼저 정해져 열리지 않았습니다. `}
+                    홈경기는 {currentRule.homeNote}입니다.
+                  </p>
+                </div>
               </motion.div>
             </AnimatePresence>
           </div>
@@ -1253,7 +1108,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                     <div className="col-span-5 flex items-center justify-start gap-3 text-left px-2">
                       <span 
                         className="text-xs font-black px-3 py-1 rounded shadow"
-                        style={{ backgroundColor: higherColor, color: '#090d16' }}
+                        style={{ backgroundColor: higherColor, color: getTextOn(higherColor) }}
                       >
                         상위 시드
                       </span>
@@ -1280,7 +1135,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                       </div>
                       <span 
                         className="text-xs font-black px-3 py-1 rounded shadow"
-                        style={{ backgroundColor: lowerColor, color: '#090d16' }}
+                        style={{ backgroundColor: lowerColor, color: getTextOn(lowerColor) }}
                       >
                         하위 시드
                       </span>
@@ -1333,7 +1188,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
 
                       <div className="p-5 rounded-2xl bg-slate-950/80 border-2 border-white/15">
                         <h4 className="text-sm md:text-base font-extrabold text-amber-400 mb-3 flex items-center gap-2">
-                          <span className="text-lg">🎯</span> 가을야구 관전 핵심 포인트
+                          <span className="text-lg">🎯</span> 시리즈 주요 장면
                         </h4>
                         <ul className="space-y-2.5">
                           {h2hData.points.map((pt, idx) => (
@@ -1366,8 +1221,8 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                           { label: "팀 ERA", val1: higherStats.era.toFixed(2), val2: lowerStats.era.toFixed(2), pct1: ((5.5 - higherStats.era) / 2.5) * 100, pct2: ((5.5 - lowerStats.era) / 2.5) * 100, higherBetter: higherStats.era <= lowerStats.era },
                           { label: "팀 홈런", val1: `${higherStats.hr}개`, val2: `${lowerStats.hr}개`, pct1: (higherStats.hr / 200) * 100, pct2: (lowerStats.hr / 200) * 100, higherBetter: higherStats.hr >= lowerStats.hr },
                           { label: "팀 OPS", val1: higherStats.ops.toFixed(3), val2: lowerStats.ops.toFixed(3), pct1: (higherStats.ops / 0.9) * 100, pct2: (lowerStats.ops / 0.9) * 100, higherBetter: higherStats.ops >= lowerStats.ops },
-                          { label: "선발 ERA", val1: higherStats.starterEra.toFixed(2), val2: lowerStats.starterEra.toFixed(2), pct1: ((5.5 - higherStats.starterEra) / 2.5) * 100, pct2: ((5.5 - lowerStats.starterEra) / 2.5) * 100, higherBetter: higherStats.starterEra <= lowerStats.starterEra },
-                          { label: "불펜 ERA", val1: higherStats.bullpenEra.toFixed(2), val2: lowerStats.bullpenEra.toFixed(2), pct1: ((5.5 - higherStats.bullpenEra) / 2.5) * 100, pct2: ((5.5 - lowerStats.bullpenEra) / 2.5) * 100, higherBetter: higherStats.bullpenEra <= lowerStats.bullpenEra },
+                          { label: "팀 WHIP", val1: higherStats.whip.toFixed(2), val2: lowerStats.whip.toFixed(2), pct1: ((2 - higherStats.whip) / 1) * 100, pct2: ((2 - lowerStats.whip) / 1) * 100, higherBetter: higherStats.whip <= lowerStats.whip },
+                          { label: "퀄리티스타트", val1: `${higherStats.qs}회`, val2: `${lowerStats.qs}회`, pct1: (higherStats.qs / 80) * 100, pct2: (lowerStats.qs / 80) * 100, higherBetter: higherStats.qs >= lowerStats.qs },
                         ].map((stat, i) => (
                           <div key={i} className="p-3 rounded-xl bg-white/5 border border-white/10 flex flex-col gap-1.5">
                             <div className="flex justify-between items-center text-xs md:text-sm font-bold">
@@ -1375,7 +1230,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                                 {stat.higherBetter && '👑 '} {stat.val1}
                               </span>
 
-                              <span className="text-slate-200 font-sans text-xs text-center">
+                              <span className="text-slate-200 text-xs text-center">
                                 {stat.label}
                               </span>
 
@@ -1516,7 +1371,7 @@ const Postseason: React.FC<PostseasonProps> = ({ onCancel }) => {
                         <div className="pt-0.5">
                           <div className="flex items-center gap-2 p-2.5 md:p-3 rounded-xl bg-black/40 border border-amber-500/30 backdrop-blur-md inline-flex shadow-md">
                             <svg className="w-4 h-4 md:w-5 md:h-5 text-amber-400/70 shrink-0 transform rotate-180" fill="currentColor" viewBox="0 0 24 24"><path d="M14.017 21L14.017 18C14.017 16.0548 14.5946 14.6596 15.6329 13.5651C16.8926 12.3023 18.5725 11.6667 21.0001 11.6667L21.0001 10.3333C18.6672 10.3333 16.9242 9.69769 15.6644 8.52906C14.6261 7.51909 14.0485 6.09503 14.0485 4L11.0485 4C11.0485 6.7454 11.8532 8.87708 13.4111 10.6667C12.0569 10.6667 10.7495 10.6667 9.98292 10.6667L9.98292 11.6667C10.6133 11.6667 11.7766 11.6667 12.969 11.6667C11.3813 13.5186 10.6133 15.6811 10.6133 18.25L10.6133 21L14.017 21ZM4.98292 21L4.98292 18C4.98292 16.0548 5.56052 14.6596 6.59877 13.5651C7.85848 12.3023 9.53837 11.6667 11.966 11.6667L11.966 10.3333C9.63309 10.3333 7.89012 9.69769 6.63032 8.52906C5.59207 7.51909 5.01446 6.09503 5.01446 4L2.01446 4C2.01446 6.7454 2.81912 8.87708 4.377 10.6667C3.02283 10.6667 1.71542 10.6667 0.948835 10.6667L0.948835 11.6667C1.57919 11.6667 2.74249 11.6667 3.93489 11.6667C2.34721 13.5186 1.57919 15.6811 1.57919 18.25L1.57919 21L4.98292 21Z" /></svg>
-                            <p className="text-sm md:text-base text-amber-200 font-serif italic tracking-wide font-medium" style={{ textShadow: '0 2px 8px rgba(0,0,0,0.6)' }}>
+                            <p className="text-sm md:text-base text-amber-200 italic tracking-wide font-medium" style={{ textShadow: '0 2px 8px rgba(0,0,0,0.6)' }}>
                               "{teamOverview.slogan}"
                             </p>
                           </div>
