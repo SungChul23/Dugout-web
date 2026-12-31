@@ -3,14 +3,11 @@ import React, { useState, useEffect } from 'react';
 import { TEAMS } from '../constants';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
-import { api } from '../api';
+import { getData, TEAM_IDS } from '../lib/api';
 
 interface TeamPlayerStatsProps {
   onCancel: () => void;
-  user?: {
-    nickname: string;
-    favoriteTeam?: string;
-  } | null;
+  favoriteTeam: string | null;
 }
 
 // --- MOCK DATA TYPES ---
@@ -53,18 +50,7 @@ interface MetricLeaderboard {
 // --- MOCK DATA ---
 
 // Updated Mock Data based on TeamRankResponseDto
-const ACTUAL_RANKING: TeamRankResponseDto[] = [
-  { rankingDate: '2026-04-01', teamId: 1, teamName: 'KIA 타이거즈', gamesPlayed: 144, wins: 87, draws: 2, losses: 55, winRate: 0.613, gamesBehind: 0.0, streak: '2연승', recent10games: '7승 3패', last10games: '7승 3패', homeRecord: '45-1-26', awayRecord: '42-1-29', totalGames: 144, teamRank: 1 },
-  { rankingDate: '2026-04-01', teamId: 2, teamName: '삼성 라이온즈', gamesPlayed: 144, wins: 78, draws: 2, losses: 64, winRate: 0.549, gamesBehind: 9.0, streak: '1연패', recent10games: '5승 5패', last10games: '5승 5패', homeRecord: '40-1-31', awayRecord: '38-1-33', totalGames: 144, teamRank: 2 },
-  { rankingDate: '2026-04-01', teamId: 3, teamName: 'LG 트윈스', gamesPlayed: 144, wins: 76, draws: 2, losses: 66, winRate: 0.535, gamesBehind: 11.0, streak: '3연승', recent10games: '6승 4패', last10games: '6승 4패', homeRecord: '42-1-29', awayRecord: '34-1-37', totalGames: 144, teamRank: 3 },
-  { rankingDate: '2026-04-01', teamId: 4, teamName: '두산 베어스', gamesPlayed: 144, wins: 74, draws: 2, losses: 68, winRate: 0.521, gamesBehind: 13.0, streak: '1연승', recent10games: '4승 6패', last10games: '4승 6패', homeRecord: '39-1-32', awayRecord: '35-1-36', totalGames: 144, teamRank: 4 },
-  { rankingDate: '2026-04-01', teamId: 5, teamName: 'kt wiz', gamesPlayed: 144, wins: 72, draws: 2, losses: 70, winRate: 0.507, gamesBehind: 15.0, streak: '2연패', recent10games: '5승 5패', last10games: '5승 5패', homeRecord: '38-1-33', awayRecord: '34-1-37', totalGames: 144, teamRank: 5 },
-  { rankingDate: '2026-04-01', teamId: 6, teamName: 'SSG 랜더스', gamesPlayed: 144, wins: 72, draws: 2, losses: 70, winRate: 0.507, gamesBehind: 15.0, streak: '1연승', recent10games: '6승 4패', last10games: '6승 4패', homeRecord: '37-1-34', awayRecord: '35-1-36', totalGames: 144, teamRank: 6 },
-  { rankingDate: '2026-04-01', teamId: 7, teamName: '롯데 자이언츠', gamesPlayed: 144, wins: 66, draws: 4, losses: 74, winRate: 0.471, gamesBehind: 20.0, streak: '3연패', recent10games: '3승 7패', last10games: '3승 7패', homeRecord: '35-2-35', awayRecord: '31-2-39', totalGames: 144, teamRank: 7 },
-  { rankingDate: '2026-04-01', teamId: 8, teamName: '한화 이글스', gamesPlayed: 144, wins: 66, draws: 2, losses: 76, winRate: 0.465, gamesBehind: 21.0, streak: '1연패', recent10games: '4승 6패', last10games: '4승 6패', homeRecord: '36-1-35', awayRecord: '30-1-41', totalGames: 144, teamRank: 8 },
-  { rankingDate: '2026-04-01', teamId: 9, teamName: 'NC 다이노스', gamesPlayed: 144, wins: 61, draws: 2, losses: 81, winRate: 0.430, gamesBehind: 26.0, streak: '2연승', recent10games: '5승 5패', last10games: '5승 5패', homeRecord: '32-1-39', awayRecord: '29-1-42', totalGames: 144, teamRank: 9 },
-  { rankingDate: '2026-04-01', teamId: 10, teamName: '키움 히어로즈', gamesPlayed: 144, wins: 58, draws: 0, losses: 86, winRate: 0.403, gamesBehind: 30.0, streak: '4연패', recent10games: '2승 8패', last10games: '2승 8패', homeRecord: '30-0-42', awayRecord: '28-0-44', totalGames: 144, teamRank: 10 },
-];
+
 
 // Mock Data for Rank Trend Chart (Simulated for visualization - Game by Game)
 const MOCK_RANK_HISTORY = [
@@ -249,11 +235,11 @@ const BATTER_METRICS_ADVANCED = ['ops', 'risp', 'woba', 'wrcPlus', 'war', 'babip
 const PITCHER_METRICS_BASIC = ['era', 'wins', 'so', 'sv', 'hld', 'whip'];
 const PITCHER_METRICS_ADVANCED = ['whip', 'fip', 'k9', 'bb9', 'war', 'avg'];
 
-const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => {
+const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, favoriteTeam }) => {
   const [viewMode, setViewMode] = useState<'ranking' | 'records' | 'players'>('ranking');
   const [activeTab, setActiveTab] = useState<'batter' | 'pitcher'>('batter');
   const [isAdvanced, setIsAdvanced] = useState(false); // Maniac Mode State
-  const [allRankings, setAllRankings] = useState<TeamRankResponseDto[]>(ACTUAL_RANKING);
+  const [allRankings, setAllRankings] = useState<TeamRankResponseDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // New state for Team Stats
@@ -268,17 +254,14 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
   // New state for Chart Month Selection
   const [selectedChartMonth, setSelectedChartMonth] = useState<number>(() => {
     const month = new Date().getMonth() + 1;
-    return month >= 4 && month <= 10 ? month : 4;
+    return month >= 4 && month <= 10 ? month : 10;
   });
 
   useEffect(() => {
     const fetchRankings = async () => {
       try {
         setIsLoading(true);
-        const response = await api.get('/api/v1/performance/team-ranking');
-        if (response.data && response.data.length > 0) {
-          setAllRankings(response.data);
-        }
+        setAllRankings(await getData<TeamRankResponseDto[]>('ranking'));
       } catch (error) {
         console.error('Failed to fetch team rankings:', error);
       } finally {
@@ -291,25 +274,15 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
   useEffect(() => {
     const fetchTeamStats = async () => {
       try {
-        const response = await api.get('/api/v1/performance/stats');
-        if (response.data && response.data.length > 0) {
-          setTeamStats(response.data);
-          
-          let defaultTeamId = response.data[0].teamId;
-          if (user?.favoriteTeam) {
-            const favTeam = TEAMS.find(t => t.name === user.favoriteTeam || t.koreanName === user.favoriteTeam || t.code === user.favoriteTeam);
-            if (favTeam) {
-              defaultTeamId = Number(favTeam.id);
-            }
-          }
-          setSelectedTeamId(defaultTeamId);
-        }
+        const stats = await getData<TeamPerformanceResponseDto[]>('stats');
+        setTeamStats(stats);
+        setSelectedTeamId(favoriteTeam ? TEAM_IDS[favoriteTeam] : stats[0].teamId);
       } catch (error) {
         console.error('Failed to fetch team stats:', error);
       }
     };
     fetchTeamStats();
-  }, [user]);
+  }, [favoriteTeam]);
 
   useEffect(() => {
     const fetchPlayerStats = async () => {
@@ -317,15 +290,8 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
       
       try {
         setIsPlayerStatsLoading(true);
-        const typeParam = isAdvanced ? 'ADVANCED' : 'NORMAL';
-        const endpoint = activeTab === 'batter' 
-          ? `/api/v1/leaderboard/hitter?type=${typeParam}`
-          : `/api/v1/leaderboard/pitcher?type=${typeParam}`;
-          
-        const response = await api.get(endpoint);
-        if (response.data) {
-          setPlayerStats(response.data);
-        }
+        const role = activeTab === 'batter' ? 'hitter' : 'pitcher';
+        setPlayerStats(await getData<LeaderboardData[]>(`leaderboard/${role}-${isAdvanced ? 'advanced' : 'normal'}`));
       } catch (error) {
         console.error('Failed to fetch player stats:', error);
       } finally {
@@ -551,12 +517,12 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
           <div>
             <div className="inline-flex items-center space-x-2 bg-cyan-500/10 border border-cyan-500/20 rounded-full px-3 py-1 md:px-4 md:py-1.5 mb-4 md:mb-6 backdrop-blur-sm">
                <span className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-               <span className="text-[10px] md:text-sm font-mono text-cyan-400 font-bold uppercase tracking-widest">2026 Season Analytics Center</span>
+               <span className="text-xs md:text-sm font-mono text-cyan-400 font-bold uppercase tracking-widest">2026 Season Analytics Center</span>
             </div>
-            <h2 className="text-4xl md:text-7xl font-black text-white tracking-tighter mb-2 md:mb-4 leading-tight">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tighter mb-2 md:mb-4">
               KBO <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">STATS & RANKING</span>
             </h2>
-            <p className="text-slate-400 text-base md:text-2xl font-light leading-relaxed">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed">
               KBO 공식 기록 기반 <span className="text-white font-bold">10개 구단 핵심 지표 및 실전 데이터 정밀 분석</span>
             </p>
           </div>
@@ -630,7 +596,7 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
                         기준일: <span className="text-white font-mono">{latestRankings[0].rankingDate}</span>
                       </div>
                       <div className="text-sm md:text-base font-bold text-cyan-400">
-                        2026 시즌 {Math.min(100, (Math.max(...latestRankings.map(r => r.gamesPlayed)) / (latestRankings[0].totalGames || 144)) * 100).toFixed(1)}% 진행 중
+                        2026 시즌 {Math.min(100, (Math.max(...latestRankings.map(r => r.gamesPlayed)) / (latestRankings[0].totalGames || 144)) * 100).toFixed(1)}% 진행
                       </div>
                     </div>
                     <div className="w-full bg-slate-800 rounded-full h-2.5 md:h-3 overflow-hidden">
@@ -870,7 +836,7 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
                               <div className="flex flex-col">
                                 <div className="flex items-center gap-1.5 mb-1">
                                   <span className="text-xs">🥇</span>
-                                  <span className="text-[11px] font-bold text-slate-400">
+                                  <span className="text-xs font-bold text-slate-400">
                                     1위
                                   </span>
                                 </div>
@@ -1058,7 +1024,7 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
                                       <div className="flex flex-col">
                                         <div className="flex items-center gap-1.5 mb-1">
                                           <span className="text-xs">🥇</span>
-                                          <span className="text-[11px] font-bold text-slate-400">
+                                          <span className="text-xs font-bold text-slate-400">
                                             {item.teamName}
                                           </span>
                                         </div>
@@ -1096,7 +1062,7 @@ const TeamPlayerStats: React.FC<TeamPlayerStatsProps> = ({ onCancel, user }) => 
                                                 {item.playerName}
                                               </p>
                                               {item.teamName && (
-                                                <span className="text-[10px] md:text-[11px] text-slate-500">
+                                                <span className="text-xs md:text-xs text-slate-500">
                                                   {item.teamName}
                                                 </span>
                                               )}

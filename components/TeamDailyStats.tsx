@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import useSWR from 'swr';
-import { api } from '../api';
+import { getData } from '../lib/api';
 
 interface StatPlayer {
   playerId: string;
@@ -15,8 +15,6 @@ interface TeamDailyStatsResponse {
   hitters: StatPlayer[];
   pitchers: StatPlayer[];
 }
-
-const fetcher = (url: string) => api.get(url).then(res => res.data);
 
 const HITTER_BASIC = [
   { key: 'h_g', name: '경기수', desc: '출장한 경기 수' },
@@ -97,8 +95,8 @@ const PITCHER_ADVANCED = [
   { key: 'p_sf', name: '희생플라이', desc: '희생플라이 허용' },
 ];
 
-export const TeamDailyStats: React.FC = () => {
-  const { data, error, isLoading } = useSWR<TeamDailyStatsResponse>('/api/v1/dashboard/team-daily-stats', fetcher, {
+export const TeamDailyStats: React.FC<{ teamId: number }> = ({ teamId }) => {
+  const { data, error, isLoading } = useSWR(`teamdaily/${teamId}`, getData<TeamDailyStatsResponse>, {
     revalidateOnFocus: false,
   });
 

@@ -85,7 +85,7 @@ const AnalysisRing: React.FC = () => {
         <div className="absolute -bottom-1 -right-1 w-6 h-6 border-b-2 border-r-2 border-brand-accent rounded-br-sm"></div>
 
         {/* Live Analysis Badge */}
-        <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-slate-900 border border-brand-accent/40 px-3 py-1 rounded text-[9px] font-mono tracking-[0.3em] text-brand-accent uppercase whitespace-nowrap">
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-slate-900 border border-brand-accent/40 px-3 py-1 rounded text-xs font-mono tracking-[0.3em] text-brand-accent uppercase whitespace-nowrap">
           Live Analysis
         </div>
 
@@ -130,16 +130,16 @@ const AnalysisRing: React.FC = () => {
 
                   {/* Team Code */}
                   <div className="flex-1 flex flex-col items-center justify-center">
-                    <h3 className="text-2xl md:text-3xl font-black italic tracking-tighter text-white font-sans uppercase">
+                    <h3 className="text-2xl md:text-3xl font-black italic tracking-tighter text-white uppercase">
                       {team.code}
                     </h3>
-                    <p className="text-[8px] md:text-[10px] text-slate-500 font-mono mt-1 tracking-widest">{team.name}</p>
+                    <p className="text-xs text-slate-500 font-mono mt-1 tracking-widest">{team.name}</p>
                   </div>
 
                   {/* Stats Section */}
                   <div className="mt-auto pt-4 md:pt-5 border-t border-white/5 space-y-2 md:space-y-3">
                     <div className="flex justify-between items-end">
-                      <span className="text-[8px] md:text-[9px] text-slate-500 font-bold uppercase tracking-wider">Win Rate</span>
+                      <span className="text-xs md:text-xs text-slate-500 font-bold uppercase tracking-wider">Win Rate</span>
                       <span className="text-base md:text-lg font-bold text-brand-accent font-mono leading-none">{team.winRate}</span>
                     </div>
                     <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden">

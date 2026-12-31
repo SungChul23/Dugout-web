@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 
 const LIVE_MESSAGES = [
-  { id: 1, text: "2026 시즌 AI 우승 확률 실시간 분석 중...", type: "PREDICTION", highlight: true },
-  { id: 2, text: "FA 시장 투수 부문 영입 경쟁 심화 예상", type: "MARKET" },
-  { id: 3, text: "주요 구단 스프링캠프 훈련 데이터 수집 중", type: "DATA" },
-  { id: 4, text: "신인 드래프트 유망주 TOP 10 리포트 업데이트", type: "SCOUTING" },
+  { id: 1, text: "2026 한국시리즈 우승 삼성 라이온즈, 시리즈 MVP 구자욱", type: "RESULT", highlight: true },
+  { id: 2, text: "2026 정규시즌 1위 KT 위즈, 90승 5무 49패", type: "RESULT" },
+  { id: 3, text: "골든글러브 AI 예측, 1루수 1위 오스틴 81.3%", type: "PREDICTION" },
+  { id: 4, text: "2026 정규시즌 720경기 기록 수록", type: "DATA" },
 ];
 
 const Ticker: React.FC = () => {
@@ -27,7 +27,7 @@ const Ticker: React.FC = () => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600"></span>
           </span>
-          <span className="text-xs font-black text-red-500 tracking-wider">LIVE TREND</span>
+          <span className="text-xs font-black text-red-500 tracking-wider">2026 SEASON</span>
         </div>
 
         {/* Vertical Carousel */}

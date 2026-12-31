@@ -2,11 +2,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { TEAMS } from '../constants';
 
-const API_BASE_URL = "https://dugout.cloud";
+import { getData } from '../lib/api';
 
 interface GameScheduleProps {
   onCancel: () => void;
-  user: { nickname: string; favoriteTeam?: string } | null;
+  favoriteTeam: string | null;
 }
 
 // 서버 DTO 사양에 맞춘 인터페이스 (Null 허용)
@@ -40,7 +40,10 @@ const TEAM_MAP_TO_CONST: Record<string, string> = {
   '키움 히어로즈': 'KIWOOM HEROES',
 };
 
-const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
+// 시즌이 끝난 뒤에는 정규시즌 마지막 날을 먼저 보여준다
+const LAST_GAME = { month: 10, day: 12 };
+
+const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, favoriteTeam }) => {
   // KST(한국 시간) 기준으로 오늘 날짜 계산
   const kstString = new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul" });
   const kstDate = new Date(kstString);
@@ -48,8 +51,8 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
   const currentDay = kstDate.getDate();
 
   const isKboSeason = currentMonth >= 3 && currentMonth <= 10;
-  const initialMonth = isKboSeason ? currentMonth : 3;
-  const initialDay = isKboSeason ? currentDay : 28;
+  const initialMonth = isKboSeason ? currentMonth : LAST_GAME.month;
+  const initialDay = isKboSeason ? currentDay : LAST_GAME.day;
 
   const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth);
   const [selectedDay, setSelectedDay] = useState<number>(initialDay);
@@ -99,18 +102,7 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
     setLoading(true);
     
     try {
-      // 실제 API 호출
-      const response = await fetch(`${API_BASE_URL}/api/v1/schedule?year=2026&month=${month}`);
-      
-      if (!response.ok) {
-        throw new Error(`Server Error: ${response.status}`);
-      }
-
-      const data = await response.json();
-      
-      // 서버가 null을 줄 경우 빈 배열로 처리
-      setGames(Array.isArray(data) ? data : []);
-      
+      setGames(await getData<Game[]>(`schedule/${month}`));
     } catch (error) {
       console.error("Failed to fetch schedule:", error);
       setGames([]); // 에러 발생 시 빈 데이터
@@ -165,10 +157,10 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
                <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
                <span className="text-xs md:text-sm font-mono text-blue-300 font-bold uppercase tracking-widest">2026 Season Official Schedule</span>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tight mb-4 leading-tight">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4">
               KBO <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">MATCH CENTER</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed">
               2026 시즌 정규리그 전 경기 일정 및 결과
             </p>
           </div>
@@ -189,7 +181,7 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
              </svg>
            </div>
            <p className="text-slate-300 text-sm md:text-base leading-relaxed font-medium">
-             KBO 정규시즌은 팀당 144경기를 치르며, KBO 2026 시즌 공식 마무리 날짜는 10월 7일(수)입니다.
+             2026 KBO 정규시즌은 팀당 144경기를 치르고 10월 12일(월)에 끝났습니다.
            </p>
         </div>
 
@@ -278,7 +270,7 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
                 {dailyGames.map((game) => {
                   const homeName = game.home || '';
                   const awayName = game.away || '';
-                  const userTeam = user?.favoriteTeam || '';
+                  const userTeam = favoriteTeam || '';
                   
                   const isMyGame = userTeam && (
                     homeName.includes(userTeam.split(' ')[0]) || 
@@ -353,7 +345,7 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
                             {/* Away */}
                             <div className={`flex flex-col items-center flex-1 relative ${awayLost ? 'opacity-40 grayscale' : ''}`}>
                                {awayWon && (
-                                 <div className="absolute -top-3 -left-2 md:-left-4 bg-red-600 text-white text-[10px] md:text-xs font-black px-2 py-1 rounded-md transform -rotate-12 z-20 shadow-lg border border-red-400">
+                                 <div className="absolute -top-3 -left-2 md:-left-4 bg-red-600 text-white text-xs font-black px-2 py-1 rounded-md transform -rotate-12 z-20 shadow-lg border border-red-400">
                                    WIN
                                  </div>
                                )}
@@ -406,7 +398,7 @@ const GameSchedule: React.FC<GameScheduleProps> = ({ onCancel, user }) => {
                             {/* Home */}
                             <div className={`flex flex-col items-center flex-1 relative ${homeLost ? 'opacity-40 grayscale' : ''}`}>
                                {homeWon && (
-                                 <div className="absolute -top-3 -right-2 md:-right-4 bg-red-600 text-white text-[10px] md:text-xs font-black px-2 py-1 rounded-md transform rotate-12 z-20 shadow-lg border border-red-400">
+                                 <div className="absolute -top-3 -right-2 md:-right-4 bg-red-600 text-white text-xs font-black px-2 py-1 rounded-md transform rotate-12 z-20 shadow-lg border border-red-400">
                                    WIN
                                  </div>
                                )}

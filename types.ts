@@ -16,11 +16,3 @@ export interface Feature {
   title: string;
   description: string;
 }
-
-export interface TickerItem {
-  id: string;
-  type: 'TREND' | 'SPEED' | 'PREDICTION' | 'TICKET';
-  text: string;
-  value?: string;
-  highlight?: boolean;
-}
