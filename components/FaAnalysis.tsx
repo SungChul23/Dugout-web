@@ -273,11 +273,11 @@ const AnalysisLoadingOverlay: React.FC = () => (
     </div>
     
     <h3 className="text-4xl font-black text-white mb-4 text-center tracking-tight drop-shadow-lg">
-      AI SCOUTING REPORT
+      SCOUTING REPORT
     </h3>
     <div className="flex flex-col items-center gap-2">
       <p className="text-xl text-slate-300 font-light text-center">
-        더그아웃 AI가 선수의 데이터를 정밀 분석 중입니다.
+        선수의 등급과 점수를 불러오는 중입니다.
       </p>
       <div className="flex gap-1 mt-2">
         <span className="w-2 h-2 bg-purple-500 rounded-full animate-bounce" style={{ animationDelay: '0s' }}></span>
@@ -671,7 +671,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, favoriteTeam }) => {
                                    </div>
 
                                    <p className="text-slate-300 text-xl font-medium leading-relaxed text-justify whitespace-pre-line relative z-10">
-                                     {aiReport.text ?? aiReport.error ?? 'AI가 리포트를 작성하고 있습니다. 10초 정도 걸릴 수 있습니다.'}
+                                     {aiReport.text ?? aiReport.error ?? '리포트를 불러오는 중입니다.'}
                                    </p>
                                 </div>
                              </div>
