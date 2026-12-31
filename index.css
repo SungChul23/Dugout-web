@@ -1,3 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
 html {
   font-size: 16px; /* Default base size */
 }
@@ -15,6 +23,7 @@ html {
 }
 
 body {
+  word-break: keep-all; /* 한글을 낱말 중간에서 끊지 않는다 */
   overflow-x: hidden; /* Prevent horizontal scroll PROJECT-WIDE */
   background-color: #020617;
   color: white;
