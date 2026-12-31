@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, AlertTriangle, XCircle, Info } from 'lucide-react';
 
@@ -63,7 +64,8 @@ const Modal: React.FC<ModalProps> = ({
     }
   };
 
-  return (
+  // 부모에 transform 애니메이션이 있으면 fixed가 화면 밖으로 밀리므로 body에 바로 그린다
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -131,7 +133,8 @@ const Modal: React.FC<ModalProps> = ({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };
 
