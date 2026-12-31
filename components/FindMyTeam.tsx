@@ -2,8 +2,8 @@
 import React, { useState } from 'react';
 import { TEAMS } from '../constants'; // 팀 정보 및 컬러 매핑을 위해 Import
 import ReactMarkdown from 'react-markdown';
-import { motion, AnimatePresence } from 'framer-motion';
-import { api } from '../api';
+import { motion, AnimatePresence } from 'motion/react';
+import { ApiError, postApi } from '../lib/api';
 
 interface FindMyTeamProps {
   onCancel: () => void;
@@ -123,11 +123,7 @@ const FindMyTeam: React.FC<FindMyTeamProps> = ({ onCancel }) => {
         preferences: currentAnswers,
       };
 
-      console.log("Submitting to DUGOUT Analytics:", payload);
-
-      const response = await api.post('/api/v1/fanexperience/match-team', payload);
-
-      const data: TeamRecommendationResponseDto[] = response.data;
+      const data = await postApi<TeamRecommendationResponseDto[]>('fanexperience/match-team', payload);
       setApiResult(data);
       
       // 결과 화면으로 이동
@@ -138,7 +134,7 @@ const FindMyTeam: React.FC<FindMyTeamProps> = ({ onCancel }) => {
 
     } catch (error) {
       console.error("API Error:", error);
-      alert("분석 서버와 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
+      alert(error instanceof ApiError ? error.message : "분석 서버와 연결할 수 없습니다. 잠시 후 다시 시도해주세요.");
       setStep(0); // 초기 화면으로 리셋
       setAnswers({});
       setIsSubmitting(false);
@@ -425,8 +421,8 @@ const FindMyTeam: React.FC<FindMyTeamProps> = ({ onCancel }) => {
                         {score}
                       </span>
                       
-                      {score === 1 && <span className="relative z-10 text-[10px] text-pink-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-2 font-bold">NOPE</span>}
-                      {score === 5 && <span className="relative z-10 text-[10px] text-cyan-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-2 font-bold">LOVE IT</span>}
+                      {score === 1 && <span className="relative z-10 text-xs text-pink-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-2 font-bold">NOPE</span>}
+                      {score === 5 && <span className="relative z-10 text-xs text-cyan-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-2 font-bold">LOVE IT</span>}
                     </button>
                   ))}
                 </div>
@@ -461,14 +457,14 @@ const FindMyTeam: React.FC<FindMyTeamProps> = ({ onCancel }) => {
              </span>
           </div>
 
-          <h1 className="text-5xl md:text-7xl font-black text-white mb-6 leading-tight">
+          <h1 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white mb-6">
             FIND YOUR<br/>
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-400">
               DESTINY TEAM
             </span>
           </h1>
           
-          <p className="text-xl md:text-2xl text-slate-400 mb-12 leading-relaxed">
+          <p className="text-sm md:text-xl text-slate-400 mb-12 leading-relaxed">
             아직 내 팀을 못 찾으셨나요?<br/>
             <span className="text-cyan-400 font-bold">DUGOUT</span>의 데이터가 당신의 취향을 분석해<br/>
             운명적인 KBO 구단을 매칭해드립니다.
@@ -505,7 +501,7 @@ const FindMyTeam: React.FC<FindMyTeamProps> = ({ onCancel }) => {
                <span className="relative z-10">Start Analysis</span>
                <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
              </button>
-             <p className="text-[10px] text-slate-500 mt-4 relative z-10">
+             <p className="text-xs text-slate-500 mt-4 relative z-10">
                * 선택하신 연도 이후의 데이터만을 기반으로 분석합니다.
              </p>
           </div>

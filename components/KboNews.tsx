@@ -1,9 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { TEAMS } from '../constants';
-import { api } from '../api';
 
-const API_BASE_URL = "https://dugout.cloud";
+import { getApi } from '../lib/api';
 
 // TEAMS 상수를 기반으로 뉴스 카테고리 생성 (순서 및 컬러 동기화)
 const KBO_NEWS_CATEGORIES = TEAMS.map(team => {
@@ -61,57 +60,12 @@ const KboNews: React.FC<KboNewsProps> = ({ onCancel, defaultTeam }) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/news?team=${encodeURIComponent(category)}`);
-      if (!response.ok) throw new Error('뉴스를 불러오는 데 실패했습니다.');
-      const data = await response.json();
-      setNews(data.items || []);
+      const data = await getApi<{ items: NewsItem[] }>(`news?team=${encodeURIComponent(category)}`);
+      setNews(data.items);
     } catch (err) {
       console.error(err);
-      // Mock Data Fallback
-      setNews([
-        { 
-          title: `<b>${category}</b>, 시즌 초반 무서운 상승세의 비결은?`, 
-          description: "데이터 분석 결과 투타의 조화가 완벽하게 이루어지고 있는 것으로 나타났습니다. 특히 선발진의 안정감이 팀의 상승세를 견인하고 있습니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-        { 
-          title: `AI가 예측한 <b>${category}</b>의 이번 주 성적`, 
-          description: "더그아웃 AI는 이번 주 3승 2패를 기록할 것으로 예측했습니다. 핵심 선수의 복귀가 타격 라인업에 큰 변수로 작용할 전망입니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-        { 
-          title: `[더그아웃 단독] <b>${category}</b> 핵심 유망주 인터뷰`, 
-          description: "퓨처스 리그에서 맹활약 중인 해당 선수는 조만간 1군 호출을 받을 것으로 보입니다. 팬들의 기대를 한 몸에 받고 있는 그의 각오를 들어봤습니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-        { 
-          title: `${category} 팬들이 가장 기대하는 이번 주 매치업`, 
-          description: "주말 3연전을 앞두고 티켓 예매 전쟁이 벌어지고 있습니다. 특히 리그 수위 타자와의 맞대결 선발 매치업이 큰 기대를 모읍니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-        { 
-          title: `<b>${category}</b>, 불펜 과부하 우려? 감독의 해법은`, 
-          description: "최근 접전이 이어지며 불펜 투구수가 급증하고 있습니다. 코칭스태프는 투수 운용 계획을 전면 재검토하며 휴식 부여에 집중하고 있습니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-        { 
-          title: `[현장] <b>${category}</b> 홈 경기장, 역대급 관중 몰이`, 
-          description: "평일 경기임에도 불구하고 매진에 가까운 관중이 들어찼습니다. 팬들의 뜨거운 응원 열기가 선수들에게 큰 힘이 되고 있다는 후문입니다.", 
-          pubDate: new Date().toISOString(), 
-          link: "#", 
-          originallink: "#" 
-        },
-      ]);
+      setNews([]);
+      setError('뉴스를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setLoading(false);
     }
@@ -162,10 +116,10 @@ const KboNews: React.FC<KboNewsProps> = ({ onCancel, defaultTeam }) => {
                <span className="w-2 h-2 rounded-full bg-brand-accent animate-pulse"></span>
                <span className="text-xs md:text-sm font-mono text-brand-accent uppercase tracking-widest font-bold">Real-time KBO News Feed</span>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tight mb-4">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4">
               DUGOUT <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-accent to-brand-primary">LIVE NEWS</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed">
               더그아웃이 전하는 가장 빠른 야구 소식.
             </p>
           </div>
@@ -206,7 +160,7 @@ const KboNews: React.FC<KboNewsProps> = ({ onCancel, defaultTeam }) => {
                           {cat.id.includes('메이저리그') ? 'MLB 코리안리거' : cat.id}
                         </span>
                         {activeCategory === cat.id && (
-                          <span className="text-[10px] uppercase font-black tracking-widest opacity-60 mt-1 block">Selected</span>
+                          <span className="text-xs uppercase font-black tracking-widest opacity-60 mt-1 block">Selected</span>
                         )}
                      </div>
                    </button>
@@ -233,11 +187,11 @@ const KboNews: React.FC<KboNewsProps> = ({ onCancel, defaultTeam }) => {
                  
                  <div className="relative z-10 flex flex-col justify-center min-h-[120px]">
                       <div className="flex items-center gap-3 mb-2">
-                        <span className={`px-3 py-1 rounded-full border text-[10px] font-bold uppercase tracking-widest ${isLightTeam ? 'border-black/20 text-black' : 'border-white/20 text-white'}`}>
+                        <span className={`px-3 py-1 rounded-full border text-xs font-bold uppercase tracking-widest ${isLightTeam ? 'border-black/20 text-black' : 'border-white/20 text-white'}`}>
                           {activeTeamInfo.code} News
                         </span>
                       </div>
-                      <h3 className={`text-4xl md:text-6xl font-black drop-shadow-sm tracking-tight ${textColorClass}`}>
+                      <h3 className={`text-3xl md:text-5xl font-black drop-shadow-sm tracking-tight ${textColorClass}`}>
                         {activeCategory} <span className="font-light opacity-80 block md:inline md:ml-2 text-2xl md:text-4xl">TODAY'S HEADLINES</span>
                       </h3>
                  </div>
@@ -294,7 +248,7 @@ const KboNews: React.FC<KboNewsProps> = ({ onCancel, defaultTeam }) => {
                         <div className="flex justify-between items-center mb-8">
                           {/* 날짜 뱃지 */}
                           <span 
-                            className={`text-[11px] font-mono font-black px-4 py-1.5 rounded-full border border-white/10 uppercase tracking-[0.15em] transition-all duration-500 ${textColorClass}`}
+                            className={`text-xs font-mono font-black px-4 py-1.5 rounded-full border border-white/10 uppercase tracking-[0.15em] transition-all duration-500 ${textColorClass}`}
                             style={{ 
                               backgroundColor: activeColor, 
                               borderColor: activeColor,

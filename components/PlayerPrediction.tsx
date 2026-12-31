@@ -4,7 +4,9 @@ import ReactMarkdown from 'react-markdown';
 import { Info } from 'lucide-react';
 import Modal from './Modal';
 import { TEAMS } from '../constants';
-import { api } from '../api';
+import { getData, TEAM_IDS } from '../lib/api';
+import { addPlayer } from '../lib/myTeam';
+import { useAiReport } from '../lib/useAiReport';
 
 // --- 한글 팀명 매핑 ---
 const KOREAN_TEAM_NAMES: Record<string, string> = {
@@ -105,7 +107,7 @@ interface ServerPredictionDto {
   whip2025?: number;          // 2025년 이닝당 출루허용률 (WHIP)
   role?: string;              // 투수 보직 (예: SP, RP)
 
-  aiReport: string;
+  aiReport: string | null;
 }
 
 interface StatMetric {
@@ -142,13 +144,13 @@ interface PredictionResult {
   playerId: number;
   playerName: string;
   metrics: StatMetric[];
-  aiFeedback: string;
+  aiFeedback: string | null;
   role: Role;
 }
 
 interface PlayerPredictionProps {
   onCancel: () => void;
-  user: { nickname: string; favoriteTeam?: string } | null;
+  favoriteTeam: string | null;
 }
 
 // --- HELPER COMPONENTS ---
@@ -187,7 +189,7 @@ const JerseyCard: React.FC<JerseyCardProps> = ({ player, color, textColor = 'whi
             fill={textColor} 
             fontSize="28" 
             fontWeight="900" 
-            fontFamily="sans-serif"
+            fontFamily="Pretendard Variable, sans-serif"
             style={{ textShadow: textColor === 'white' ? '0 2px 4px rgba(0,0,0,0.5)' : 'none' }}
           >
             {player.name}
@@ -198,7 +200,7 @@ const JerseyCard: React.FC<JerseyCardProps> = ({ player, color, textColor = 'whi
             fill={textColor} 
             fontSize="85" 
             fontWeight="900" 
-            fontFamily="sans-serif"
+            fontFamily="Pretendard Variable, sans-serif"
             style={{ 
               textShadow: textColor === 'white' ? '0 4px 10px rgba(0,0,0,0.5)' : 'none',
               fontVariantNumeric: 'tabular-nums'
@@ -567,9 +569,9 @@ const PitcherRankCard: React.FC<{ metric: StatMetric; color: string }> = ({ metr
 
 // --- MAIN COMPONENT ---
 
-const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) => {
+const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, favoriteTeam }) => {
   const [selectedTeamCode, setSelectedTeamCode] = useState<string>(
-    user?.favoriteTeam ? (KOREAN_TO_CODE[user.favoriteTeam] || 'KIA') : 'KIA'
+    (favoriteTeam && KOREAN_TO_CODE[favoriteTeam]) || 'KIA'
   );
   
   const [viewState, setViewState] = useState<'roster' | 'detail'>('roster');
@@ -604,9 +606,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
       const typeParam = activeTab === 'Batter' ? 'hitter' : 'pitcher';
       
       try {
-        const response = await api.get(`/api/v1/players?team=${encodeURIComponent(teamName)}&type=${typeParam}`);
-        
-        const data: ServerPlayerDto[] = response.data;
+        const data = await getData<ServerPlayerDto[]>(`players/${TEAM_IDS[teamName]}-${typeParam}`);
         
         const mappedRoster: PlayerRosterItem[] = data.map(item => ({
           id: item.playerId,
@@ -638,9 +638,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
     setViewState('detail'); 
     
     try {
-      const response = await api.get(`/api/v1/prediction?playerId=${player.id}`);
-      
-      const data: ServerPredictionDto = response.data;
+      const data = await getData<ServerPredictionDto>(`prediction/${player.id}`);
       
       const isBatter = player.role === 'Batter';
       let metrics: StatMetric[] = [];
@@ -717,7 +715,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
         playerId: player.id,
         playerName: data.name,
         metrics: metrics,
-        aiFeedback: data.aiReport || "AI 분석 리포트를 생성하지 못했습니다.",
+        aiFeedback: data.aiReport,
         role: player.role
       });
 
@@ -730,6 +728,8 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
     }
   };
 
+  const aiReport = useAiReport('prediction', prediction?.playerId ?? null, prediction?.aiFeedback ?? null);
+
   const handleBackToRoster = () => {
     setViewState('roster');
     setSelectedPlayer(null);
@@ -740,7 +740,8 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
   const cleanReportText = (text: string) => {
     if (!text) return "";
     // Replace multiple newlines with max 2 (one empty line)
-    return text.replace(/\n{3,}/g, '\n\n').trim();
+    // '**AVG(타율)**이'처럼 괄호 뒤에 조사가 바로 붙으면 굵은 글씨로 읽히지 않아 아주 좁은 공백을 넣는다
+    return text.replace(/\n{3,}/g, '\n\n').replace(/(\*\*[^*\n]+[)%]\*\*)(?=[가-힣])/g, '$1\u200A').trim();
   };
 
   // Styles Helpers
@@ -786,10 +787,10 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
                  AI Powered Simulation
                </span>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tight mb-4">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4">
               FUTURE <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-glow to-pink-500">PERFORMANCE</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light mb-5">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed mb-5">
               2026 시즌 종료 시점의 성적을 AI가 미리 예측합니다.
             </p>
             <div className="inline-flex items-start md:items-center space-x-3 bg-slate-800/40 border border-slate-700/50 rounded-xl px-4 py-3 backdrop-blur-md shadow-lg">
@@ -886,7 +887,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
                  {isLightTeam && <div className="absolute inset-0 bg-white/30 pointer-events-none"></div>}
                  
                  <div className="relative z-10 flex flex-col justify-center min-h-[120px]">
-                      <h3 className={`text-4xl md:text-6xl font-black drop-shadow-sm tracking-tight ${textColorClass}`}>
+                      <h3 className={`text-3xl md:text-5xl font-black drop-shadow-sm tracking-tight ${textColorClass}`}>
                         {teamNameKR} <span className="font-light opacity-80">선수별 2026 시즌 예측</span>
                       </h3>
                  </div>
@@ -1000,41 +1001,20 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
                                <span className="px-4 py-1 bg-white/10 rounded-full text-xs font-bold text-white border border-white/10">{selectedPlayer.positionDetail}</span>
                                <span className="font-bold tracking-widest text-xs uppercase" style={{ color: activeColor }}>{teamNameKR}</span>
                             </div>
-                            <h2 className="text-5xl md:text-7xl font-black text-white italic tracking-tighter mb-2">{selectedPlayer.name}</h2>
+                            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white italic tracking-tighter mb-2">{selectedPlayer.name}</h2>
                             <p className="text-slate-400 text-lg font-light">2026 Season Performance Prediction</p>
                          </div>
 
                          {/* Add to Dashboard Button */}
                          <button
-                           onClick={async () => {
-                             if (!selectedPlayer) return;
-                             try {
-                               await api.post('/api/v1/dashboard/player', { playerId: selectedPlayer.id });
-                               setModalState({
-                                 isOpen: true,
-                                 title: '선수 추가 완료',
-                                 message: '대시보드에 선수가 성공적으로 추가되었습니다.',
-                                 type: 'success',
-                               });
-                             } catch (error: any) {
-                               console.error("Add to Dashboard Error:", error);
-                               if (error.response?.status === 401) {
-                                 setModalState({
-                                   isOpen: true,
-                                   title: '로그인 필요',
-                                   message: '로그인이 필요한 서비스입니다.',
-                                   type: 'error',
-                                 });
-                               } else {
-                                 const errorMsg = error.response?.data || '서버 통신 중 오류가 발생했습니다.';
-                                 setModalState({
-                                   isOpen: true,
-                                   title: '선수 추가 실패',
-                                   message: errorMsg,
-                                   type: 'error',
-                                 });
-                               }
-                             }
+                           onClick={() => {
+                             const reason = addPlayer({ id: selectedPlayer.id, teamName: teamNameKR });
+                             setModalState({
+                               isOpen: true,
+                               title: reason ? '선수 추가 실패' : '선수 추가 완료',
+                               message: reason ?? '나의 대시보드에 선수를 추가했습니다.',
+                               type: reason ? 'error' : 'success',
+                             });
                            }}
                            className="flex items-center gap-2 px-6 py-4 rounded-2xl font-bold transition-all hover:scale-105 active:scale-95 shadow-lg group/btn"
                            style={{ 
@@ -1093,7 +1073,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
                          <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-transparent via-slate-300 to-transparent hidden md:block" style={{ backgroundColor: `${activeColor}44` }}></div>
                          
                          <div className="md:pl-10">
-                           <div className="text-slate-700 leading-relaxed font-medium text-xl tracking-wide font-serif text-justify">
+                           <div className="text-slate-700 leading-relaxed font-medium text-xl tracking-wide text-justify">
                              <ReactMarkdown
                                components={{
                                  h1: ({node, ...props}) => <h1 className="text-3xl font-black mb-6 mt-8 pb-2 border-b border-slate-200" style={{ color: isLightTeam ? '#0f172a' : activeColor }} {...props} />,
@@ -1109,11 +1089,11 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, user }) =
                                      {...props} 
                                    />
                                  ),
-                                 p: ({node, ...props}) => <p className="mb-6 last:mb-0 leading-loose" style={{ fontFamily: '"Noto Serif KR", serif' }} {...props} />,
+                                 p: ({node, ...props}) => <p className="mb-6 last:mb-0 leading-loose" {...props} />,
                                  li: ({node, ...props}) => <li className="mb-2 ml-4 list-disc marker:text-slate-400" {...props} />
                                }}
                              >
-                               {cleanReportText(prediction.aiFeedback)}
+                               {cleanReportText(aiReport.text ?? aiReport.error ?? 'AI가 리포트를 작성하고 있습니다. 10초 정도 걸릴 수 있습니다.')}
                              </ReactMarkdown>
                            </div>
                          </div>

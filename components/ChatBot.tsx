@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { api } from '../api';
+import { motion, AnimatePresence } from 'motion/react';
+import { ApiError, postApi } from '../lib/api';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -95,23 +95,10 @@ const ChatBot: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('https://dugout.cloud/api/v1/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          message: userMsgText,
-          conversationId: localStorage.getItem('dugout_conversation_id') || conversationId
-        })
+      const data = await postApi<{ answer: string }>('chat', {
+        message: userMsgText,
+        conversationId: localStorage.getItem(LOCAL_STORAGE_CONV_KEY) || conversationId
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
 
       const aiMessage: Message = {
         id: crypto.randomUUID(),
@@ -125,7 +112,7 @@ const ChatBot: React.FC = () => {
       const errorMessage: Message = {
         id: crypto.randomUUID(),
         role: 'ai',
-        text: '일시적인 오류가 발생했습니다. 다시 시도해주세요.'
+        text: error instanceof ApiError ? error.message : '일시적인 오류가 발생했습니다. 다시 시도해주세요.'
       };
       setMessages(prev => [...prev, errorMessage]);
     } finally {

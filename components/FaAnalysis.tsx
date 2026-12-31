@@ -2,7 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { TEAMS } from '../constants';
 
-const API_BASE_URL = "https://dugout.cloud";
+import { getData, TEAM_IDS } from '../lib/api';
+import { useAiReport } from '../lib/useAiReport';
 
 // --- Constants & Types ---
 
@@ -56,7 +57,7 @@ interface FaDetailResponseDto {
   playerIntro: string;
   grade: string;
   currentSalary: string;
-  aiFeedback: string;
+  aiFeedback: string | null;
   faStatus: string;
   
   // 지표
@@ -77,7 +78,7 @@ interface FaPlayer {
   grade: FaGrade;
   currentSalary: string;
   predictionSummary: string; // playerIntro 매핑
-  report: string; // aiFeedback 매핑
+  report: string | null; // aiFeedback 매핑
   faStatus: string; // New Field
   stats: {
     label: string;
@@ -88,7 +89,7 @@ interface FaPlayer {
 
 interface FaAnalysisProps {
   onCancel: () => void;
-  user: { nickname: string; favoriteTeam?: string } | null;
+  favoriteTeam: string | null;
 }
 
 // --- HELPER FUNCTIONS ---
@@ -107,39 +108,6 @@ const getPositionType = (pos: string): 'Pitcher' | 'Batter' => {
     upperPos.includes('투수');
   
   return isPitcher ? 'Pitcher' : 'Batter';
-};
-
-// --- MOCK DATA GENERATOR (Fallback) ---
-const generateMockFaPlayers = (teamCode: string, year: number): FaPlayer[] => {
-  const players: FaPlayer[] = [];
-  
-  if (year === 2026) {
-    if (teamCode === 'KIA') {
-      players.push({
-        id: 101, name: '최형우', position: 'DH', positionType: 'Batter', age: 42, grade: 'B', currentSalary: '15억', 
-        predictionSummary: 'KBO 역사상 가장 위대한 해결사, 불멸의 타점왕', // Quotes removed
-        report: '베테랑의 품격을 보여주는 타격 지표를 유지 중입니다. 배트 스피드는 소폭 감소했으나 타구 방향 설정과 선구안은 여전히 리그 상위권입니다.',
-        faStatus: '잔류 유력',
-        stats: [{label: '공격 점수', value: 88.5}, {label: '수비 점수', value: 10.0}, {label: '기여도 점수', value: 82.4}]
-      });
-      players.push({
-        id: 102, name: '임기영', position: 'RP', positionType: 'Pitcher', age: 33, grade: 'B', currentSalary: '3억', 
-        predictionSummary: '마운드의 만능 열쇠, 헌신적인 이닝 이터', // Quotes removed
-        report: '사이드암 투수로서의 희소성과 롱릴리프, 필승조를 오가는 활용폭이 장점입니다.',
-        faStatus: '미정',
-        stats: [{label: '구위 점수', value: 72.1}, {label: '안정성 점수', value: 78.5}, {label: '기여도 점수', value: 80.0}]
-      });
-    } else if (teamCode === 'SSG') {
-      players.push({
-        id: 601, name: '최정', position: '3B', positionType: 'Batter', age: 39, grade: 'A', currentSalary: '106억(4년)', 
-        predictionSummary: '리빙 레전드, 에이징 커브를 거스르는 홈런왕', // Quotes removed
-        report: '리그 역사상 최고의 3루수. 30대 후반임에도 불구하고 여전한 배트 스피드와 장타력을 과시하고 있습니다.',
-        faStatus: '계약 완료',
-        stats: [{label: '공격 점수', value: 96.2}, {label: '수비 점수', value: 75.5}, {label: '기여도 점수', value: 94.8}]
-      });
-    }
-  }
-  return players;
 };
 
 // --- COMPONENTS ---
@@ -175,7 +143,7 @@ const GradeBadge: React.FC<{ grade: FaGrade }> = ({ grade }) => {
 
   return (
     <div className={`flex flex-col items-center justify-center w-16 h-24 md:w-24 md:h-36 rounded-b-xl md:rounded-b-2xl border-x border-b absolute top-0 right-4 md:right-8 z-20 bg-[#0f172a] border-white/10 ${colorClass} shadow-xl`}>
-      <span className="text-[10px] md:text-xs font-black tracking-widest opacity-80 mb-1">{label}</span>
+      <span className="text-xs font-black tracking-widest opacity-80 mb-1">{label}</span>
       <span className={`text-4xl md:text-7xl font-black leading-none mt-0 drop-shadow-xl ${shadowClass}`}>{grade}</span>
     </div>
   );
@@ -252,7 +220,7 @@ const MetricsGuide: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-xs text-slate-400 font-bold uppercase tracking-widest block mb-1.5">User-friendly message</span>
-                  <p className="text-lg text-slate-300 font-medium leading-relaxed whitespace-pre-line font-sans">
+                  <p className="text-lg text-slate-300 font-medium leading-relaxed whitespace-pre-line">
                     {item.desc}
                   </p>
                 </div>
@@ -320,10 +288,10 @@ const AnalysisLoadingOverlay: React.FC = () => (
   </div>
 );
 
-const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
+const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, favoriteTeam }) => {
   // 1. Initial State & Setup
   const [selectedTeamCode, setSelectedTeamCode] = useState<string>(
-    user?.favoriteTeam ? (KOREAN_TO_CODE[user.favoriteTeam] || 'KIA') : 'KIA'
+    (favoriteTeam && KOREAN_TO_CODE[favoriteTeam]) || 'KIA'
   );
   
   const [selectedYear, setSelectedYear] = useState<number>(2026);
@@ -346,13 +314,8 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
       const promises = TEAMS.map(async (team) => {
         const teamName = KOREAN_TEAM_NAMES[team.code] || team.code;
         try {
-          const response = await fetch(`${API_BASE_URL}/api/v1/fa-market/list?year=${selectedYear}&team=${encodeURIComponent(teamName)}`);
-          if (response.ok) {
-            const data = await response.json();
-            newCounts[team.code] = Array.isArray(data) ? data.length : 0;
-          } else {
-            newCounts[team.code] = 0;
-          }
+          const data = await getData<FaListResponseDto[]>(`fa/${selectedYear}-${TEAM_IDS[teamName]}`);
+          newCounts[team.code] = data.length;
         } catch (e) {
           console.error(`Failed to fetch counts for ${team.code}`);
           newCounts[team.code] = 0;
@@ -375,15 +338,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
       const teamName = KOREAN_TEAM_NAMES[selectedTeamCode] || selectedTeamCode;
 
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/fa-market/list?year=${selectedYear}&team=${encodeURIComponent(teamName)}`);
-        
-        if (!response.ok) {
-          console.warn("Server response not ok, using mock data.");
-          setFaList(generateMockFaPlayers(selectedTeamCode, selectedYear));
-          return;
-        }
-
-        const data: FaListResponseDto[] = await response.json();
+        const data = await getData<FaListResponseDto[]>(`fa/${selectedYear}-${TEAM_IDS[teamName]}`);
         
         const mappedList = data.map((dto) => ({
           id: dto.id,
@@ -399,11 +354,11 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
           stats: []
         }));
 
-        setFaList(mappedList.length > 0 ? mappedList : generateMockFaPlayers(selectedTeamCode, selectedYear));
+        setFaList(mappedList);
 
       } catch (e) {
         console.error("Failed to fetch FA list:", e);
-        setFaList(generateMockFaPlayers(selectedTeamCode, selectedYear));
+        setFaList([]);
       } finally {
         setLoadingList(false);
       }
@@ -417,16 +372,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
     setLoadingDetail(true);
 
     try {
-      const [response] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/v1/fa-market/detail?playerId=${player.id}`),
-        new Promise(resolve => setTimeout(resolve, 1500))
-      ]);
-
-      if (!response.ok) {
-        throw new Error("서버 응답이 없습니다.");
-      }
-
-      const dto: FaDetailResponseDto = await response.json();
+      const dto = await getData<FaDetailResponseDto>(`fa-detail/${player.id}`);
 
       const posType = getPositionType(dto.subPositionType);
       const stats = [];
@@ -459,16 +405,13 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
 
     } catch (e) {
       console.error("Failed to fetch FA detail:", e);
-      alert("스카우팅 리포트를 불러오는데 실패했습니다. 서버 상태를 확인해주세요.");
-      
-      const mockDetail = generateMockFaPlayers(selectedTeamCode, selectedYear).find(p => p.name === player.name);
-      if (mockDetail) {
-         setSelectedPlayer({...mockDetail, faStatus: player.faStatus});
-      }
+      alert("스카우팅 리포트를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       setLoadingDetail(false);
     }
   };
+
+  const aiReport = useAiReport('fa', selectedPlayer?.id ?? null, selectedPlayer?.report ?? null);
 
   // 4. Styles Helper
   const getTeamColor = (code: string) => {
@@ -512,10 +455,10 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                  AI Scouting System
                </span>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tight mb-4">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4">
               {selectedYear} FA <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">MARKET ANALYSIS</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed">
               예비 FA 선수들의 미래 가치 등급(Grade)과 스카우팅 리포트를 확인하세요.
             </p>
           </div>
@@ -671,7 +614,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                             }}
                           >
                              {selectedPlayer.grade}
-                             <div className="absolute -bottom-3 md:-bottom-4 px-3 md:px-4 py-1 md:py-1.5 bg-black text-white text-[10px] md:text-xs font-bold uppercase tracking-widest rounded-full shadow-lg">Grade</div>
+                             <div className="absolute -bottom-3 md:-bottom-4 px-3 md:px-4 py-1 md:py-1.5 bg-black text-white text-xs font-bold uppercase tracking-widest rounded-full shadow-lg">Grade</div>
                           </div>
 
                           <div className="flex-1 pt-2 md:pt-10">
@@ -685,7 +628,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                              <h2 className="text-4xl md:text-6xl font-black text-white mb-4 md:mb-6 tracking-tight">{selectedPlayer.name}</h2>
                              <div className="flex items-center gap-4">
                                 <div className="px-4 md:px-6 py-2 md:py-3 rounded-xl bg-white/5 border border-white/10">
-                                   <span className="text-[10px] md:text-xs text-slate-500 block mb-1 uppercase tracking-wider font-bold">Current Salary (Est.)</span>
+                                   <span className="text-xs text-slate-500 block mb-1 uppercase tracking-wider font-bold">Current Salary (Est.)</span>
                                    <span className="text-xl md:text-2xl font-black text-white font-mono">{selectedPlayer.currentSalary}</span>
                                 </div>
                              </div>
@@ -720,15 +663,15 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                                    
                                    <div className="relative mb-8 pl-6 border-l-4 border-white/20">
                                       <p 
-                                        className="text-3xl md:text-4xl font-serif font-black italic leading-tight text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-200 to-slate-400 drop-shadow-sm"
+                                        className="text-3xl md:text-4xl font-black italic leading-tight text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-200 to-slate-400 drop-shadow-sm"
                                       >
                                         {/* DETAIL 화면: 여기도 따옴표 제거 적용 */}
                                         {cleanSummary(selectedPlayer.predictionSummary)}
                                       </p>
                                    </div>
 
-                                   <p className="text-slate-300 text-xl font-medium leading-relaxed text-justify whitespace-pre-line relative z-10 font-sans">
-                                     {selectedPlayer.report}
+                                   <p className="text-slate-300 text-xl font-medium leading-relaxed text-justify whitespace-pre-line relative z-10">
+                                     {aiReport.text ?? aiReport.error ?? 'AI가 리포트를 작성하고 있습니다. 10초 정도 걸릴 수 있습니다.'}
                                    </p>
                                 </div>
                              </div>
@@ -784,7 +727,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                         <div className="relative pl-2 pr-4 md:pr-12">
                            <div className="absolute -left-2 top-0 bottom-0 w-1.5 bg-gradient-to-b from-white/40 to-transparent rounded-full"></div>
                            <p 
-                             className="text-lg md:text-2xl font-serif italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400 leading-snug drop-shadow-md whitespace-pre-line"
+                             className="text-lg md:text-2xl italic font-bold text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400 leading-snug drop-shadow-md whitespace-pre-line"
                            >
                              {cleanSummary(player.predictionSummary)}
                            </p>
@@ -797,7 +740,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, user }) => {
                               <div className="w-2 h-2 rounded-full shadow-[0_0_8px_currentColor]" style={{ backgroundColor: gradeColor, color: gradeColor }}></div>
                               <span className="text-xs text-slate-400 uppercase tracking-widest font-black">Grade {player.grade}</span>
                             </div>
-                            <button className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-300 group-hover:text-white transition-colors bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-full">
+                            <button className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-300 group-hover:text-white transition-colors bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-full">
                               더그아웃 분석 보기 
                               <svg className="w-3 h-3 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
                             </button>
