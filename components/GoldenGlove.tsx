@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Trophy, ChevronLeft, Info, X, TrendingUp, TrendingDown } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import Markdown from 'react-markdown';
 import { TEAMS } from '../constants';
-import { api } from '../api';
+import { getData } from '../lib/api';
 
 interface GoldenGloveProps {
   onCancel: () => void;
-  user: any;
 }
 
 interface FieldPosition {
@@ -74,7 +73,7 @@ const getFeatureLabel = (feature: string) => {
   return map[feature] || feature;
 };
 
-const GoldenGlove: React.FC<GoldenGloveProps> = ({ onCancel, user }) => {
+const GoldenGlove: React.FC<GoldenGloveProps> = ({ onCancel }) => {
   const [selectedPositionKey, setSelectedPositionKey] = useState<string | null>(null);
   const [leaderboardData, setLeaderboardData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -89,8 +88,7 @@ const GoldenGlove: React.FC<GoldenGloveProps> = ({ onCancel, user }) => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const res = await api.get('/api/v1/gg/leaderboard/latest');
-        setLeaderboardData(res.data);
+        setLeaderboardData(await getData('gg'));
       } catch (err) {
         console.error('Failed to fetch golden glove data:', err);
       } finally {
@@ -145,10 +143,10 @@ const GoldenGlove: React.FC<GoldenGloveProps> = ({ onCancel, user }) => {
                  </span>
               </div>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tight mb-4">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4">
               GOLDEN GLOVE <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-yellow-600">PREDICTION</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light mb-6">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed mb-6">
               2026 시즌 종료 시점의 성적을 AI가 미리 예측하여, 각 포지션별 가장 유력한 골든글러브 수상 후보를 선정합니다.
             </p>
             {leaderboardData?.baseDate && (
