@@ -57,7 +57,6 @@ interface FaDetailResponseDto {
   playerIntro: string;
   grade: string;
   currentSalary: string;
-  aiFeedback: string | null;
   faStatus: string;
   
   // 지표
@@ -78,7 +77,6 @@ interface FaPlayer {
   grade: FaGrade;
   currentSalary: string;
   predictionSummary: string; // playerIntro 매핑
-  report: string | null; // aiFeedback 매핑
   faStatus: string; // New Field
   stats: {
     label: string;
@@ -350,7 +348,6 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, favoriteTeam }) => {
           currentSalary: dto.currentSalary, 
           predictionSummary: dto.playerIntro,
           faStatus: dto.faStatus, 
-          report: '', 
           stats: []
         }));
 
@@ -395,7 +392,6 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, favoriteTeam }) => {
         grade: dto.grade as FaGrade,
         currentSalary: dto.currentSalary,
         predictionSummary: dto.playerIntro,
-        report: dto.aiFeedback,
         faStatus: dto.faStatus,
         faYear: selectedYear,
         stats: stats
@@ -411,7 +407,7 @@ const FaAnalysis: React.FC<FaAnalysisProps> = ({ onCancel, favoriteTeam }) => {
     }
   };
 
-  const aiReport = useAiReport('fa', selectedPlayer?.id ?? null, selectedPlayer?.report ?? null);
+  const aiReport = useAiReport('fa', selectedPlayer?.id ?? null);
 
   // 4. Styles Helper
   const getTeamColor = (code: string) => {

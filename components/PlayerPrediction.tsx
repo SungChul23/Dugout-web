@@ -107,7 +107,6 @@ interface ServerPredictionDto {
   whip2025?: number;          // 2025년 이닝당 출루허용률 (WHIP)
   role?: string;              // 투수 보직 (예: SP, RP)
 
-  aiReport: string | null;
 }
 
 interface StatMetric {
@@ -144,7 +143,6 @@ interface PredictionResult {
   playerId: number;
   playerName: string;
   metrics: StatMetric[];
-  aiFeedback: string | null;
   role: Role;
 }
 
@@ -223,8 +221,8 @@ const JerseyCard: React.FC<JerseyCardProps> = ({ player, color, textColor = 'whi
 const BatterRangeChart: React.FC<{ metric: StatMetric; color: string }> = ({ metric, color }) => {
   const current = metric.current || 0;
   const predicted = metric.predicted || 0;
-  const min = metric.min || predicted;
-  const max = metric.max || predicted;
+  const min = metric.min ?? predicted;
+  const max = metric.max ?? predicted;
   const diff = metric.diff || 0;
   const isUp = diff >= 0;
 
@@ -252,8 +250,7 @@ const BatterRangeChart: React.FC<{ metric: StatMetric; color: string }> = ({ met
            <span className="text-sm text-slate-400 font-bold uppercase tracking-widest">Prediction Range</span>
         </div>
         <div className={`px-4 py-2 rounded-xl text-lg font-black flex items-center gap-1 border ${isUp ? 'bg-green-500/10 text-green-400 border-green-500/30' : 'bg-red-500/10 text-red-400 border-red-500/30'}`}>
-           <span>{isUp ? '▲' : '▼'}</span>
-           <span>{Math.abs(diff).toFixed(isAvg ? 3 : 0)}</span>
+           <span>{Number(diff.toFixed(isAvg ? 3 : 0)) === 0 ? '변화 없음' : `${isUp ? '▲' : '▼'} ${Math.abs(diff).toFixed(isAvg ? 3 : 0)}`}</span>
         </div>
       </div>
 
@@ -715,7 +712,6 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, favoriteT
         playerId: player.id,
         playerName: data.name,
         metrics: metrics,
-        aiFeedback: data.aiReport,
         role: player.role
       });
 
@@ -728,7 +724,7 @@ const PlayerPrediction: React.FC<PlayerPredictionProps> = ({ onCancel, favoriteT
     }
   };
 
-  const aiReport = useAiReport('prediction', prediction?.playerId ?? null, prediction?.aiFeedback ?? null);
+  const aiReport = useAiReport('prediction', prediction?.playerId ?? null);
 
   const handleBackToRoster = () => {
     setViewState('roster');

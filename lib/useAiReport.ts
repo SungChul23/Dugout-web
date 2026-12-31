@@ -15,13 +15,13 @@ function requestReport(kind: Kind, id: number): Promise<string> {
   return promise;
 }
 
-/** 저장된 리포트가 있으면 그대로 쓰고, 없으면 서버에 한 번 만들어 달라고 요청한다. */
-export function useAiReport(kind: Kind, id: number | null, saved: string | null) {
+/** 서버에 리포트를 요청한다. 예측 리포트는 처음 한 번만 만들고 다음부터는 저장된 것을 받는다. */
+export function useAiReport(kind: Kind, id: number | null) {
   const [state, setState] = useState<{ text: string | null; error: string | null }>({ text: null, error: null });
 
   useEffect(() => {
-    setState({ text: saved, error: null });
-    if (id === null || saved) return;
+    setState({ text: null, error: null });
+    if (id === null) return;
     let active = true;
     requestReport(kind, id)
       .then(text => active && setState({ text, error: null }))
@@ -30,7 +30,7 @@ export function useAiReport(kind: Kind, id: number | null, saved: string | null)
         error: e instanceof ApiError ? e.message : 'AI 리포트를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.',
       }));
     return () => { active = false; };
-  }, [kind, id, saved]);
+  }, [kind, id]);
 
   return state;
 }
