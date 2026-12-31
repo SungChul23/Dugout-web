@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 
-const API_BASE_URL = "https://dugout.cloud";
+import { getData } from '../lib/api';
 
 interface NoticeModalProps {
   onClose: () => void;
@@ -24,42 +24,10 @@ const NoticeModal: React.FC<NoticeModalProps> = ({ onClose }) => {
   useEffect(() => {
     const fetchNotices = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/notices`);
-        if (!response.ok) {
-          throw new Error('공지사항을 불러오는데 실패했습니다.');
-        }
-        const data = await response.json();
-        setNotices(data);
+        setNotices(await getData<NoticeDto[]>('notices'));
       } catch (err) {
         console.error('Failed to fetch notices:', err);
-        setError('서버에서 공지사항을 불러올 수 없습니다.');
-        // Fallback mock data for preview purposes if the server is not available
-        setNotices([
-          {
-            id: 1,
-            type: 'FEATURE',
-            version: 'v1.2.0',
-            title: '나의 팀 찾기 & FA 분석 업데이트',
-            content: 'AI 기반 "나의 팀 찾기" 기능이 대폭 개선되었습니다. 이제 TOP 3 추천 팀과 상세 분석 리포트를 제공합니다.\nFA 시장 분석 기능이 추가되었습니다. 선수의 가치를 예측하고 등급을 확인해보세요.\n모바일 UI/UX가 개선되어 더 쾌적한 환경을 제공합니다.',
-            updateDate: '2026.03.06'
-          },
-          {
-            id: 2,
-            type: 'IMPROVEMENT',
-            version: 'v1.1.5',
-            title: '데이터 센터 안정화',
-            content: '실시간 경기 데이터 연동 속도가 30% 향상되었습니다.\n선수 기록 페이지의 로딩 속도가 개선되었습니다.\n일부 구형 기기에서의 렌더링 이슈를 해결했습니다.',
-            updateDate: '2026.02.28'
-          },
-          {
-            id: 3,
-            type: 'EVENT',
-            version: 'v1.1.0',
-            title: '2026 시즌 데이터 반영',
-            content: '2026 KBO 정규시즌 일정이 업데이트되었습니다.\n새로운 시즌을 맞이하여 메인 테마가 리뉴얼되었습니다.',
-            updateDate: '2026.02.15'
-          }
-        ]);
+        setError('공지사항을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
       } finally {
         setLoading(false);
       }
@@ -85,7 +53,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({ onClose }) => {
         className="bg-[#0f172a] border border-white/10 rounded-[2rem] w-full max-w-2xl max-h-[85vh] shadow-[0_0_50px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden relative"
       >
         {/* Header */}
-        <div className="p-6 md:p-8 border-b border-white/5 flex justify-between items-center bg-gradient-to-r from-brand-dark to-[#0f172a] relative overflow-hidden">
+        <div className="shrink-0 p-6 md:p-8 border-b border-white/5 flex justify-between items-center bg-gradient-to-r from-brand-dark to-[#0f172a] relative overflow-hidden">
           <div className="absolute inset-0 bg-grid-white/[0.02] bg-[length:20px_20px]"></div>
           <div className="relative z-10">
             <div className="flex items-center gap-3 mb-2">
@@ -105,11 +73,13 @@ const NoticeModal: React.FC<NoticeModalProps> = ({ onClose }) => {
         </div>
 
         {/* Content Scroll Area */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6 md:p-8 space-y-8 custom-scrollbar">
           {loading ? (
             <div className="flex justify-center items-center py-12">
               <div className="w-8 h-8 border-4 border-brand-accent border-t-transparent rounded-full animate-spin"></div>
             </div>
+          ) : error ? (
+            <p className="text-center text-slate-400 py-12">{error}</p>
           ) : (
             notices.map((note, index) => (
               <motion.div 
@@ -125,7 +95,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({ onClose }) => {
                 }`}></div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-3">
-                  <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider w-fit ${
+                  <span className={`px-2 py-1 rounded text-xs font-bold uppercase tracking-wider w-fit ${
                     note.type === 'FEATURE' ? 'bg-blue-500/20 text-blue-400' :
                     note.type === 'IMPROVEMENT' ? 'bg-green-500/20 text-green-400' :
                     note.type === 'EVENT' ? 'bg-purple-500/20 text-purple-400' :
@@ -158,7 +128,7 @@ const NoticeModal: React.FC<NoticeModalProps> = ({ onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="p-6 border-t border-white/5 bg-[#0a0f1e] flex justify-end">
+        <div className="shrink-0 p-6 border-t border-white/5 bg-[#0a0f1e] flex justify-end">
           <button 
             onClick={onClose}
             className="px-6 py-2.5 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold text-sm transition-colors border border-white/5"

@@ -349,7 +349,7 @@ const GuidePage: React.FC<GuidePageProps> = ({ onCancel }) => {
                 <div className="pt-2 border-t border-white/5">
                   <div className="mt-6 mb-8">
                     <h5 className="text-sm font-black text-slate-500 uppercase tracking-[0.2em] mb-3">Rule Definition</h5>
-                    <p className="text-slate-300 text-xl md:text-2xl leading-relaxed font-light">{rule.desc}</p>
+                    <p className="text-slate-300 text-base md:text-xl leading-relaxed font-light">{rule.desc}</p>
                   </div>
                   <div className="bg-pink-500/5 border border-pink-500/20 p-6 rounded-2xl relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-3 opacity-10 text-pink-500">
@@ -380,10 +380,10 @@ const GuidePage: React.FC<GuidePageProps> = ({ onCancel }) => {
                <span className="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></span>
                <span className="text-xs md:text-sm font-mono text-pink-300 font-bold uppercase tracking-widest">DUGOUT Data & Rule Guide</span>
             </div>
-            <h2 className="text-6xl md:text-8xl font-black text-white tracking-tight mb-4 uppercase italic leading-none">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tight mb-4 uppercase italic">
               BASEBALL <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500">ENCYCLOPEDIA</span>
             </h2>
-            <p className="text-slate-400 text-2xl md:text-3xl font-light max-w-4xl leading-relaxed">
+            <p className="text-slate-400 text-sm md:text-xl font-light max-w-4xl leading-relaxed">
               데이터와 규칙을 알면 야구가 더 재미있어집니다. 10개 구단 모든 팬들을 위한 완벽 가이드.
             </p>
           </div>
@@ -395,8 +395,8 @@ const GuidePage: React.FC<GuidePageProps> = ({ onCancel }) => {
 
         {/* Main Navigation Toggles */}
         <div className="flex p-2 bg-slate-900/60 backdrop-blur border border-white/10 rounded-2xl w-fit mb-14 shadow-2xl">
-          <button onClick={() => {setMainView('term'); setExpandedIndex(null);}} className={`px-12 py-4 rounded-xl text-lg font-black transition-all ${mainView === 'term' ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-xl scale-[1.02]' : 'text-slate-500 hover:text-white'}`}>야구 용어 사전</button>
-          <button onClick={() => {setMainView('rule'); setExpandedIndex(null);}} className={`px-12 py-4 rounded-xl text-lg font-black transition-all ${mainView === 'rule' ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-xl scale-[1.02]' : 'text-slate-500 hover:text-white'}`}>야구 룰 가이드</button>
+          <button onClick={() => {setMainView('term'); setExpandedIndex(null);}} className={`px-5 md:px-12 py-4 rounded-xl text-base md:text-lg font-black whitespace-nowrap transition-all ${mainView === 'term' ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-xl scale-[1.02]' : 'text-slate-500 hover:text-white'}`}>야구 용어 사전</button>
+          <button onClick={() => {setMainView('rule'); setExpandedIndex(null);}} className={`px-5 md:px-12 py-4 rounded-xl text-base md:text-lg font-black whitespace-nowrap transition-all ${mainView === 'rule' ? 'bg-gradient-to-r from-pink-500 to-purple-500 text-white shadow-xl scale-[1.02]' : 'text-slate-500 hover:text-white'}`}>야구 룰 가이드</button>
         </div>
 
         {/* CONTENT */}

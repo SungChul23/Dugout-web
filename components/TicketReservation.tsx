@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { TEAMS } from '../constants';
-import { api } from '../api';
+import { getData } from '../lib/api';
 
 interface TicketReservationProps {
   onCancel: () => void;
@@ -60,10 +60,7 @@ const TicketReservation: React.FC<TicketReservationProps> = ({ onCancel }) => {
     const fetchTickets = async () => {
       setLoading(true);
       try {
-        const response = await api.get('/api/v1/tickets/teams');
-
-        const data = response.data;
-        setTickets(data);
+        setTickets(await getData<TeamTicketResponseDto[]>('tickets'));
       } catch (err) {
         console.error(err);
         setError('데이터를 불러오는 중 오류가 발생했습니다.');
@@ -88,10 +85,10 @@ const TicketReservation: React.FC<TicketReservationProps> = ({ onCancel }) => {
                <span className="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></span>
                <span className="text-xs md:text-sm font-mono text-pink-300 font-bold uppercase tracking-widest">2026 Season Ticket Center</span>
             </div>
-            <h2 className="text-5xl md:text-7xl font-black text-white tracking-tighter mb-4 leading-tight">
+            <h2 className="text-4xl md:text-7xl leading-tight md:leading-tight font-black text-white tracking-tighter mb-4">
               KBO Ticket <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500">Reservation</span>
             </h2>
-            <p className="text-slate-400 text-xl md:text-2xl font-light leading-relaxed max-w-3xl">
+            <p className="text-slate-400 text-sm md:text-xl font-light leading-relaxed max-w-3xl">
               10개 구단의 홈 경기장 정보와 예매처 바로가기
             </p>
           </div>
@@ -150,7 +147,7 @@ const TicketReservation: React.FC<TicketReservationProps> = ({ onCancel }) => {
                       {/* NEW: City Badge */}
                       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
                         <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                        <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">{team.city}</span>
+                        <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">{team.city}</span>
                       </div>
                     </div>
 
