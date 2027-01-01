@@ -2,7 +2,8 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { loadMyTeam, saveTeam } from './lib/myTeam';
-import { recordVisit } from './lib/visit';
+import { getApi } from './lib/api';
+import { countVisit } from './lib/visit';
 import Navbar from './components/Navbar';
 import AnalysisRing from './components/AnalysisRing';
 import Ticker from './components/Ticker';
@@ -34,9 +35,12 @@ function App() {
   const [visitCount, setVisitCount] = useState<number | null>(null);
 
   useEffect(() => {
-    recordVisit()
-      .then(data => setVisitCount(data.count))
+    // 먼저 지금까지의 방문자 수를 보여 주고, 실제로 화면을 보면 이번 방문을 더한다. 늦게 온 작은 값으로 되돌리지 않는다
+    const show = (count: number) => setVisitCount(now => Math.max(now ?? 0, count));
+    getApi<{ count: number }>('visits/today')
+      .then(data => show(data.count))
       .catch(() => {}); // 실패하면 방문자 수 영역을 숨긴다
+    return countVisit(show);
   }, []);
 
   const navigateToHome = () => setView('home');

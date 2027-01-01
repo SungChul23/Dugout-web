@@ -20,4 +20,29 @@ if (from !== null) {
   window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
 }
 
-export const recordVisit = () => postApi<{ count: number }>('visits', { from, referrer: referrerHost() });
+const SECONDS = 5;
+const ACTIONS = ['scroll', 'pointerdown', 'keydown', 'touchstart'] as const;
+
+/** 화면을 5초 보거나 스크롤, 클릭, 키 입력을 하면 한 번 센다. 열기만 하는 봇과 바로 닫은 접속은 세지 않는다. */
+export function countVisit(onCount: (count: number) => void): () => void {
+  let seconds = 0;
+  const timer = window.setInterval(() => {
+    // 뒤에 열어 둔 탭은 본 것으로 치지 않는다
+    if (document.visibilityState === 'visible' && ++seconds >= SECONDS) send();
+  }, 1000);
+
+  function stop() {
+    window.clearInterval(timer);
+    ACTIONS.forEach(name => window.removeEventListener(name, send));
+  }
+
+  function send() {
+    stop();
+    postApi<{ count: number }>('visits', { from, referrer: referrerHost() })
+      .then(data => onCount(data.count))
+      .catch(() => {});
+  }
+
+  ACTIONS.forEach(name => window.addEventListener(name, send, { passive: true }));
+  return stop;
+}
