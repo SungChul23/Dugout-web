@@ -30,7 +30,7 @@ export function getData<T>(name: string): Promise<T> {
   return promise;
 }
 
-export const getApi = <T>(path: string) => request<T>(`/api/v1/${path}`);
+export const getApi = <T>(path: string, headers?: HeadersInit) => request<T>(`/api/v1/${path}`, { headers });
 
 export const postApi = <T>(path: string, body?: unknown) =>
   request<T>(`/api/v1/${path}`, {

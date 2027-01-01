@@ -1,8 +1,8 @@
 
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { postApi } from './lib/api';
 import { loadMyTeam, saveTeam } from './lib/myTeam';
+import { recordVisit } from './lib/visit';
 import Navbar from './components/Navbar';
 import AnalysisRing from './components/AnalysisRing';
 import Ticker from './components/Ticker';
@@ -34,7 +34,7 @@ function App() {
   const [visitCount, setVisitCount] = useState<number | null>(null);
 
   useEffect(() => {
-    postApi<{ count: number }>('visits')
+    recordVisit()
       .then(data => setVisitCount(data.count))
       .catch(() => {}); // 실패하면 방문자 수 영역을 숨긴다
   }, []);
